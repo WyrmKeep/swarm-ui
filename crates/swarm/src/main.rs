@@ -1,6 +1,10 @@
 mod bench;
+mod brief;
+mod check;
 mod cmd;
+mod history;
 mod profiles;
+mod resume;
 mod store;
 mod text;
 mod ui;

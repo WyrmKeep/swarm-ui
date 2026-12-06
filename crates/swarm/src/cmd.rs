@@ -5,13 +5,17 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use swarm_tape::{Actor, Event, Goal, Line, Offer, Pick, Plan, Profile, Reel, Swarm, Verdict};
+use swarm_tape::{
+    Actor, Decision, Event, Goal, Line, Offer, Pick, Plan, Profile, Reel, SeatView, Swarm, Usage,
+    Verdict,
+};
 
 use crate::store::{self, Follow};
-use crate::{profiles, text};
+use crate::{brief, check, history, profiles, resume, text};
 
 pub const REJECTED: u8 = 2;
 pub const TIMED_OUT: u8 = 3;
+pub const CHECK_FAILED: u8 = 4;
 
 pub const HELP: &str = "swarm: one tape, folded.
 
@@ -23,30 +27,50 @@ coordinator
   swarm plan [--new] < plan.json          goal, threads and seats; --new opens a tape (at --tape when given)
   swarm plan --new --goal TEXT            the task alone, ahead of its plan; the next plan --new fills that tape
   swarm profiles [--json]                 agent profiles found on this machine
-  swarm offer < offer.json                a recommended profile per seat, with the reason
-  swarm wait --for cast|settled|closed    block until the tape says so [--timeout SECONDS]
+  swarm offer < offer.json                a recommended profile per seat, with the reason;
+                                          each profile gets its typical cost from past tapes
+  swarm wait --for cast|settled|closed|budget
+                                          block until the tape says so [--timeout SECONDS]
   swarm spawn SEAT PROFILE [MODEL]        claim a seat; exit 0 only if the tape accepted it
   swarm post FROM TO BODY | -             a message on the board; - reads the body from stdin
+  swarm decide FROM KEY TEXT | -          a decision every seat follows; the latest per KEY stands
+  swarm decisions [--json]                the decisions so far
+  swarm brief SEAT                        the standing part of a seat's brief, as Markdown
+  swarm resume                            what a coordinator needs to take over an open swarm
   swarm cancel SEAT [REASON]              stop a seat
   swarm close [OUTCOME]                   end the swarm
 
 a seat
-  swarm note SEAT TEXT [--tool NAME]      what it is doing now, and with which tool; never read back
-  swarm done SEAT [SUMMARY | -]           its result
-  swarm fail SEAT [ERROR | -]             its error
+  swarm note SEAT TEXT [--tool NAME] [--usage JSON]
+                                          what it is doing now, and with which tool; never read
+                                          back. SEAT may be coordinator, with its own usage
+  swarm check SEAT [--timeout SECONDS]    run the seat's check in this directory; 0 pass, 4 fail
+  swarm done SEAT [SUMMARY | -] [--usage JSON] [--timeout SECONDS]
+                                          its result; a seat with a check ends only if it passes
+  swarm fail SEAT [ERROR | -] [--usage JSON]
+                                          its error
 
 the user
-  swarm confirm --all | SEAT=PROFILE...   seal the cast; refused in an agent's shell
+  swarm confirm --all | SEAT=PROFILE... [--budget USD]
+                                          seal the cast; refused in an agent's shell
+  swarm confirm --budget USD              set only the budget; 0 lifts it
 
 every command takes --tape PATH; without it $SWARM_TAPE, then this directory's tape.
 words after -- are never read as flags.
+--usage takes the tape's own shape: '{\"input\":1200,\"output\":300,\"micros\":4100}', a running
+total for that seat; micros are millionths of a dollar. --budget takes dollars: 2.50.
 exit: 0 the tape accepted the line, 1 the command could not run, 2 the tape rejected the
-line (or the swarm closed while waiting), 3 timed out. note always exits 0 once written.
+line (or the swarm closed while waiting), 3 timed out, 4 the seat's check failed. note
+always exits 0 once written.
 ";
 
 const WAIT_SECONDS: u64 = 600;
+const CHECK_SECONDS: u64 = 600;
 const MILLIS: u64 = 1000;
-const WAITS: [&str; 3] = ["cast", "settled", "closed"];
+const WAITS: [&str; 4] = ["cast", "settled", "closed", "budget"];
+const CHECK_TOOL: &str = "check";
+const USAGE_SHAPE: &str =
+    r#"{"input":1200,"output":300,"cache_read":0,"cache_write":0,"micros":4100}"#;
 const AGENT_MARKS: [&str; 7] = [
     "AGENT",
     "AI_AGENT",
@@ -66,7 +90,9 @@ pub struct Args {
 
 impl Args {
     pub fn parse(raw: impl Iterator<Item = String>) -> Self {
-        const VALUED: [&str; 7] = ["tape", "by", "for", "timeout", "stall", "goal", "tool"];
+        const VALUED: [&str; 9] = [
+            "tape", "by", "for", "timeout", "stall", "goal", "tool", "usage", "budget",
+        ];
         let mut args = Self::default();
         let mut raw = raw.peekable();
         let mut literal = false;
@@ -100,6 +126,35 @@ impl Args {
         self.flag("stall")
             .and_then(|secs| secs.parse::<u64>().ok())
             .map_or(text::STALL_AFTER, |secs| secs * MILLIS)
+    }
+
+    fn timeout(&self, default: u64) -> Result<Duration, String> {
+        match self.flag("timeout") {
+            None => Ok(Duration::from_secs(default)),
+            Some(secs) => secs
+                .parse()
+                .map(Duration::from_secs)
+                .map_err(|_| format!("--timeout takes whole seconds, not `{secs}`")),
+        }
+    }
+
+    fn usage(&self) -> Result<Option<Usage>, String> {
+        self.flag("usage")
+            .map(|json| {
+                serde_json::from_str(json).map_err(|error| {
+                    format!("--usage takes JSON shaped like {USAGE_SHAPE}, every number optional: {error}")
+                })
+            })
+            .transpose()
+    }
+
+    fn budget(&self) -> Result<Option<u64>, String> {
+        self.flag("budget")
+            .map(|usd| {
+                text::dollars(usd)
+                    .ok_or_else(|| format!("--budget takes dollars like 2.50, not `{usd}`"))
+            })
+            .transpose()
     }
 }
 
@@ -137,7 +192,21 @@ fn need<'a>(args: &'a Args, at: usize, what: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("missing {what}; see `swarm help`"))
 }
 
-fn claim(args: &Args, by: Actor, e: Event) -> Result<(Reel, ExitCode), String> {
+struct Claimed {
+    reel: Reel,
+    verdict: Verdict,
+}
+
+impl Claimed {
+    fn code(&self) -> ExitCode {
+        match self.verdict {
+            Verdict::Applied => ExitCode::SUCCESS,
+            Verdict::Rejected(_) | Verdict::Garbled => ExitCode::from(REJECTED),
+        }
+    }
+}
+
+fn claim(args: &Args, by: Actor, e: Event) -> Result<Claimed, String> {
     let tape = tape(args)?;
     let line = Line {
         t: store::now(),
@@ -145,14 +214,10 @@ fn claim(args: &Args, by: Actor, e: Event) -> Result<(Reel, ExitCode), String> {
         e,
     };
     let (reel, verdict) = store::claim(&tape, &line).map_err(fault)?;
-    Ok(match verdict {
-        Verdict::Applied => (reel, ExitCode::SUCCESS),
-        Verdict::Rejected(why) => {
-            eprintln!("rejected: {why}");
-            (reel, ExitCode::from(REJECTED))
-        }
-        Verdict::Garbled => (reel, ExitCode::from(REJECTED)),
-    })
+    if let Verdict::Rejected(why) = verdict {
+        eprintln!("rejected: {why}");
+    }
+    Ok(Claimed { reel, verdict })
 }
 
 fn leader(args: &Args) -> Actor {
@@ -197,9 +262,9 @@ fn plan(args: &Args) -> Outcome {
         println!("{}", tape.display());
         return Ok(ExitCode::SUCCESS);
     }
-    let (_, code) = claim(args, Actor::Coordinator, Event::Plan(plan))?;
+    let claimed = claim(args, Actor::Coordinator, Event::Plan(plan))?;
     println!("{}", tape(args)?.display());
-    Ok(code)
+    Ok(claimed.code())
 }
 
 #[derive(serde::Deserialize)]
@@ -224,11 +289,13 @@ fn roster(extra: Vec<Profile>) -> Vec<Profile> {
 fn offer(args: &Args) -> Outcome {
     let input: OfferInput =
         serde_json::from_str(&stdin()?).map_err(|error| format!("offer: {error}"))?;
+    let mut profiles = roster(input.profiles);
+    history::fill(&mut profiles);
     let offer = Offer {
-        profiles: roster(input.profiles),
+        profiles,
         picks: input.picks,
     };
-    Ok(claim(args, Actor::Coordinator, Event::Offer(offer))?.1)
+    Ok(claim(args, Actor::Coordinator, Event::Offer(offer))?.code())
 }
 
 fn confirm(args: &Args) -> Outcome {
@@ -262,7 +329,8 @@ fn confirm(args: &Args) -> Outcome {
             })
             .collect::<Result<_, _>>()?
     };
-    Ok(claim(args, Actor::User, Event::Confirm { cast, budget: None })?.1)
+    let budget = args.budget()?;
+    Ok(claim(args, Actor::User, Event::Confirm { cast, budget })?.code())
 }
 
 fn cast_lines(swarm: &Swarm) -> String {
@@ -284,14 +352,11 @@ fn wait(args: &Args) -> Outcome {
             ("closed", Swarm::Closed(_)) => true,
             ("cast", Swarm::Open(_)) => tally.seats > 0 && tally.planned == 0,
             ("settled", Swarm::Open(_)) => tally.seats > 0 && tally.ended() == tally.seats,
+            ("budget", Swarm::Open(_)) => !swarm.broke(),
             _ => false,
         }
     };
-    let secs = args
-        .flag("timeout")
-        .and_then(|secs| secs.parse::<u64>().ok())
-        .unwrap_or(WAIT_SECONDS);
-    let until = Instant::now() + Duration::from_secs(secs);
+    let until = Instant::now() + args.timeout(WAIT_SECONDS)?;
     let mut follow = Follow::open(&tape).map_err(fault)?;
     let mut reel = Reel::default();
     loop {
@@ -313,6 +378,45 @@ fn wait(args: &Args) -> Outcome {
     }
 }
 
+fn usage_json(usage: Usage) -> Value {
+    json!({
+        "input": usage.input, "output": usage.output,
+        "cache_read": usage.cache_read, "cache_write": usage.cache_write,
+        "micros": usage.micros,
+    })
+}
+
+fn decisions_json(decisions: &[Decision]) -> Value {
+    Value::Array(
+        decisions
+            .iter()
+            .map(|decision| {
+                json!({"key": decision.key, "by": decision.by.as_str(), "text": decision.text})
+            })
+            .collect(),
+    )
+}
+
+fn seat_json(swarm: &Swarm, seat: SeatView<'_>, now: u64, limit: u64) -> Value {
+    json!({
+        "name": seat.name(), "thread": seat.thread(), "task": seat.task(),
+        "stage": text::stage_word(seat.stage()), "needs": seat.needs(),
+        "offered": seat.pick().map(|pick| &pick.profile),
+        "profile": seat.profile(),
+        "model": seat.run().map(|run| &run.model),
+        "doing": seat.doing(),
+        "quiet": seat.quiet(now, limit),
+        "after": seat.after(),
+        "waits": swarm.waits(seat).collect::<Vec<_>>(),
+        "held": swarm.held(seat),
+        "ready": swarm.ready(seat),
+        "owns": seat.owns(),
+        "check": seat.check(),
+        "checked": seat.checked().map(|checked| json!({"exit": checked.exit, "ms": checked.ms})),
+        "usage": usage_json(seat.usage()),
+    })
+}
+
 fn snapshot(swarm: &Swarm, now: u64, limit: u64) -> Value {
     let tally = swarm.tally();
     json!({
@@ -321,6 +425,11 @@ fn snapshot(swarm: &Swarm, now: u64, limit: u64) -> Value {
         "goal": swarm.goal(),
         "posts": swarm.posts(),
         "outcome": swarm.outcome(),
+        "budget": swarm.budget(),
+        "spent": swarm.spent(),
+        "broke": swarm.broke(),
+        "lead": usage_json(swarm.lead()),
+        "decisions": decisions_json(swarm.decisions()),
         "tally": {
             "seats": tally.seats, "planned": tally.planned, "cast": tally.cast,
             "spawning": tally.spawning, "active": tally.active, "done": tally.done,
@@ -331,15 +440,7 @@ fn snapshot(swarm: &Swarm, now: u64, limit: u64) -> Value {
             "state": text::thread_word(roll.state),
             "done": roll.tally.done, "seats": roll.tally.seats,
         })).collect::<Vec<_>>(),
-        "seats": swarm.seats().map(|seat| json!({
-            "name": seat.name(), "thread": seat.thread(), "task": seat.task(),
-            "stage": text::stage_word(seat.stage()), "needs": seat.needs(),
-            "offered": seat.pick().map(|pick| &pick.profile),
-            "profile": seat.profile(),
-            "model": seat.run().map(|run| &run.model),
-            "doing": seat.doing(),
-            "quiet": seat.quiet(now, limit),
-        })).collect::<Vec<_>>(),
+        "seats": swarm.seats().map(|seat| seat_json(swarm, seat, now, limit)).collect::<Vec<_>>(),
         "profiles": swarm.profiles(),
     })
 }
@@ -385,11 +486,166 @@ fn note(args: &Args) -> Outcome {
         e: Event::Note {
             text: words(args, 1)?.trim().to_owned(),
             tool: args.flag("tool").map(str::to_owned),
-            usage: None,
+            usage: args.usage()?,
         },
     };
     store::append(&tape(args)?, &line).map_err(fault)?;
     Ok(ExitCode::SUCCESS)
+}
+
+fn spawn(args: &Args) -> Outcome {
+    let seat = need(args, 0, "SEAT")?;
+    let event = Event::Spawn {
+        seat: seat.to_owned(),
+        profile: need(args, 1, "PROFILE")?.to_owned(),
+        model: args.rest.get(2).cloned().unwrap_or_default(),
+    };
+    let claimed = claim(args, Actor::Coordinator, event)?;
+    if let Verdict::Rejected(why) = claimed.verdict
+        && let Some(more) = text::refusal(claimed.reel.live(), seat, why)
+    {
+        eprint!("{more}");
+    }
+    Ok(claimed.code())
+}
+
+fn record(tape: &Path, seat: &str, ran: &check::Ran) {
+    let outcome = if ran.passed() {
+        "passed".to_owned()
+    } else {
+        format!("failed (exit {})", ran.exit)
+    };
+    let line = Line {
+        t: store::now(),
+        by: Actor::from(seat),
+        e: Event::Note {
+            text: format!("check {outcome} in {}", text::seconds(ran.ms)),
+            tool: Some(CHECK_TOOL.to_owned()),
+            usage: None,
+        },
+    };
+    let _ = store::append(tape, &line);
+}
+
+fn check(args: &Args) -> Outcome {
+    let seat = need(args, 0, "SEAT")?;
+    let limit = args.timeout(CHECK_SECONDS)?;
+    let tape = tape(args)?;
+    let reel = store::load(&tape).map_err(fault)?;
+    let view = reel
+        .live()
+        .seat(seat)
+        .ok_or_else(|| format!("no such seat `{seat}`"))?;
+    if view.check().is_empty() {
+        println!("{seat} has no check");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let ran = check::run(view.check(), seat, limit).map_err(fault)?;
+    if view.stage().live() {
+        record(&tape, seat, &ran);
+    }
+    if ran.passed() {
+        println!("check passed in {}", text::seconds(ran.ms));
+        return Ok(ExitCode::SUCCESS);
+    }
+    eprintln!(
+        "check failed (exit {}) in {}",
+        ran.exit,
+        text::seconds(ran.ms)
+    );
+    Ok(ExitCode::from(CHECK_FAILED))
+}
+
+fn done(args: &Args) -> Outcome {
+    let seat = need(args, 0, "SEAT")?;
+    let summary = words(args, 1)?.trim().to_owned();
+    let usage = args.usage()?;
+    let limit = args.timeout(CHECK_SECONDS)?;
+    let tape = tape(args)?;
+    let reel = store::load(&tape).map_err(fault)?;
+    let command = reel
+        .live()
+        .seat(seat)
+        .filter(|view| view.stage().live())
+        .map(SeatView::check)
+        .unwrap_or_default();
+    let mut proof = None;
+    if !command.is_empty() {
+        let ran = check::run(command, seat, limit).map_err(fault)?;
+        record(&tape, seat, &ran);
+        if !ran.passed() {
+            eprintln!("check failed (exit {})", ran.exit);
+            if !ran.tail.is_empty() {
+                eprintln!("{}", ran.tail);
+            }
+            return Ok(ExitCode::from(CHECK_FAILED));
+        }
+        proof = Some(ran.proof());
+    }
+    let event = Event::Done {
+        summary,
+        check: proof,
+        usage,
+    };
+    Ok(claim(args, Actor::from(seat), event)?.code())
+}
+
+fn fail(args: &Args) -> Outcome {
+    let seat = need(args, 0, "SEAT")?;
+    let event = Event::Fail {
+        error: words(args, 1)?.trim().to_owned(),
+        usage: args.usage()?,
+    };
+    Ok(claim(args, Actor::from(seat), event)?.code())
+}
+
+fn decide(args: &Args) -> Outcome {
+    let by = Actor::from(need(args, 0, "FROM")?);
+    let event = Event::Decide {
+        key: need(args, 1, "KEY")?.to_owned(),
+        text: words(args, 2)?.trim().to_owned(),
+    };
+    Ok(claim(args, by, event)?.code())
+}
+
+fn decisions(args: &Args) -> Outcome {
+    let reel = store::load(&tape(args)?).map_err(fault)?;
+    let decisions = reel.live().decisions();
+    if args.has("json") {
+        println!("{}", decisions_json(decisions));
+    } else {
+        print!("{}", text::decisions(decisions));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn brief(args: &Args) -> Outcome {
+    let seat = need(args, 0, "SEAT")?;
+    let reel = store::load(&tape(args)?).map_err(fault)?;
+    let page = brief::page(reel.live(), seat).ok_or_else(|| format!("no such seat `{seat}`"))?;
+    print!("{page}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn resume(args: &Args) -> Outcome {
+    let reel = match store::resolve(args.flag("tape")) {
+        Some(tape) => store::load(&tape).map_err(fault)?,
+        None => Reel::default(),
+    };
+    match reel.live() {
+        Swarm::Open(_) => {
+            print!("{}", resume::page(&reel, store::now(), args.stall()));
+            Ok(ExitCode::SUCCESS)
+        }
+        Swarm::Empty => {
+            eprintln!("no swarm is open here: `swarm plan --new` opens one");
+            Ok(ExitCode::from(REJECTED))
+        }
+        Swarm::Closed(_) => {
+            eprintln!("the swarm on this tape is closed: `swarm plan --new` opens another");
+            Ok(ExitCode::from(REJECTED))
+        }
+    }
 }
 
 pub fn run(args: &Args) -> Outcome {
@@ -403,6 +659,14 @@ pub fn run(args: &Args) -> Outcome {
         "status" => status(args)?,
         "profiles" => list_profiles(args)?,
         "note" => note(args)?,
+        "spawn" => spawn(args)?,
+        "check" => check(args)?,
+        "done" => done(args)?,
+        "fail" => fail(args)?,
+        "decide" => decide(args)?,
+        "decisions" => decisions(args)?,
+        "brief" => brief(args)?,
+        "resume" => resume(args)?,
         "ui" => crate::ui::run(args)?,
         "bench" => crate::bench::run(args.has("frames"))?,
         "demo" => {
@@ -416,52 +680,25 @@ pub fn run(args: &Args) -> Outcome {
             println!("{}", tape(args)?.display());
             ExitCode::SUCCESS
         }
-        "spawn" => {
-            let event = Event::Spawn {
-                seat: seat(0)?,
-                profile: need(args, 1, "PROFILE")?.to_owned(),
-                model: args.rest.get(2).cloned().unwrap_or_default(),
-            };
-            claim(args, Actor::Coordinator, event)?.1
-        }
         "post" => {
             let event = Event::Post {
                 to: Actor::from(need(args, 1, "TO")?),
                 body: body(2)?,
             };
-            claim(args, Actor::from(need(args, 0, "FROM")?), event)?.1
-        }
-        "done" => {
-            claim(
-                args,
-                Actor::from(seat(0)?),
-                Event::Done {
-                    summary: body(1)?,
-                    check: None,
-                    usage: None,
-                },
-            )?
-            .1
-        }
-        "fail" => {
-            let event = Event::Fail {
-                error: body(1)?,
-                usage: None,
-            };
-            claim(args, Actor::from(seat(0)?), event)?.1
+            claim(args, Actor::from(need(args, 0, "FROM")?), event)?.code()
         }
         "cancel" => {
             let event = Event::Cancel {
                 seat: seat(0)?,
                 reason: args.rest.get(1..).unwrap_or_default().join(" "),
             };
-            claim(args, leader(args), event)?.1
+            claim(args, leader(args), event)?.code()
         }
         "close" => {
             let event = Event::Close {
                 outcome: args.rest.join(" "),
             };
-            claim(args, leader(args), event)?.1
+            claim(args, leader(args), event)?.code()
         }
         "" | "help" => {
             print!("{HELP}");

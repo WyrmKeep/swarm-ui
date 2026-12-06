@@ -31,6 +31,7 @@ const OWNER_ONLY_DIR: u32 = 0o700;
 const OWNER_ONLY_FILE: u32 = 0o600;
 const DRAIN: usize = 4096;
 const POINTERS: &str = "by-dir";
+const TAPES: &str = "tapes";
 
 fn key(dir: &Path) -> String {
     let hash = dir
@@ -106,13 +107,35 @@ fn slug(title: &str) -> String {
         .join("-")
 }
 
+pub fn tapes() -> PathBuf {
+    home().join(TAPES)
+}
+
+pub fn recent(count: usize) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(tapes()) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok()?;
+            meta.is_file()
+                .then_some((meta.modified().ok()?, entry.path()))
+        })
+        .collect();
+    files.sort_by(|one, other| other.cmp(one));
+    files
+        .into_iter()
+        .take(count)
+        .map(|(_, tape)| tape)
+        .collect()
+}
+
 pub fn create(title: &str, at: Option<&str>) -> io::Result<PathBuf> {
     use std::os::unix::fs::OpenOptionsExt;
     let tape = match at {
         Some(path) => PathBuf::from(path),
-        None => home()
-            .join("tapes")
-            .join(format!("{}-{}.jsonl", now(), slug(title))),
+        None => tapes().join(format!("{}-{}.jsonl", now(), slug(title))),
     };
     if let Some(parent) = tape.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         private_dir(parent)?;
