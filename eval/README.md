@@ -112,8 +112,11 @@ What was measured so far, one run per cell, all on 2026-12-06. Read it as a chec
 | --- | --- | --- | --- | --- |
 | `11-wordfreq` | tiny | `opencode-go/deepseek-v4.1-flash` for everything | pass, 24 s, $0.003 | pass, 5 min 20 s, $0.038, 3 seats |
 | `03-nodelibs` | broad | the same | pass, 11 min 02 s, $0.057 | pass, 12 min 01 s, $0.143, 4 of 5 seats done when the 12 minute limit stopped it |
+| `05-calc` | coupled | `anthropic/claude-opus-5-5`; in the swarm it was the coordinator only | pass, 3 min 18 s, $0.74 | pass, 21 min 56 s, $1.56, 5 seats |
 
-In both, the swarm cost more and was not faster. The tiny task should not have been a swarm at all: the prompt at the time told the coordinator to plan before it had decided, and it was reworded afterwards to the one above. The tape's `spent_usd` and omp's `cost_usd` agreed within 3% in both swarm runs ($0.036 against $0.038, $0.141 against $0.143). One judge call on a short made-up record cost $0.004.
+The `05-calc` swarm was not run by `run.py`. It was run by hand through `/swarm` in a Tern window, and its seats were three cheaper profiles the coordinator picked, two of them on a slow free model. So that row compares one strong agent with a strong coordinator over cheap seats, which is how a swarm is used in practice, and not the same model on both sides.
+
+In all three, the swarm passed, cost more and was not faster. The tiny task should not have been a swarm at all: the prompt at the time told the coordinator to plan before it had decided, and it was reworded afterwards to the one above. In the coupled task the coordinator wrote the shared types itself and recorded twelve decisions before any seat started, and no seat's work had to be redone; the time went to the two seats on the slow model (10 and 18 minutes). The tape's `spent_usd` and omp's `cost_usd` agreed within 3% in both `run.py` swarm runs ($0.036 against $0.038, $0.141 against $0.143). One judge call on a short made-up record cost $0.004.
 
 ## How the tasks were verified
 
