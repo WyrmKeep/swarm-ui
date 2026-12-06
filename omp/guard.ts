@@ -1,4 +1,5 @@
-import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, relative, sep } from "node:path";
+import { canonical } from "./disk";
 
 const QUOTING = /\\\r?\n|["'`\\]/g;
 const CONFIRM = /\bswarm\b(?:[\s,]+--?[\w-]*(?:[\s,=]+(?!confirm\b)[^\s,-]\S*)?)*[\s,]+confirm\b/;
@@ -31,7 +32,7 @@ const PREFIX =
 
 export type Holding = { name?: string; stage?: string; owns?: string[] };
 
-const flat = (command: string): string => command.replace(QUOTING, "");
+export const flat = (command: string): string => command.replace(QUOTING, "");
 
 export const confirms = (command: string): boolean => CONFIRM.test(flat(command));
 
@@ -108,33 +109,40 @@ export const targets = (input: Record<string, unknown>): string[] => {
 
 const parts = (path: string, separator = "/"): string[] => path.split(separator).filter(part => part.length > 0);
 
-const within = (project: string, target: string): string[] | undefined => {
-	const found = relative(project, resolve(project, target));
+const within = (root: string, target: string): string[] | undefined => {
+	const found = relative(root, target);
 	if (found === "" || found === ".." || found.startsWith(`..${sep}`) || isAbsolute(found)) return undefined;
 	return parts(found, sep);
 };
 
-const covers = (owned: string, target: string[]): boolean => {
-	const own = parts(owned);
-	return own.length > 0 && own.length <= target.length && own.every((part, at) => part === target[at]);
-};
+const covers = (own: string[], target: string[]): boolean =>
+	own.length > 0 && own.length <= target.length && own.every((part, at) => part === target[at]);
 
 const listed = (owns: string[]): string => owns.map(path => `\`${path}\``).join(", ");
 
-export const trespass = (seat: string, project: string, paths: string[], seats: Holding[]): string | undefined => {
-	const owns = seats.find(held => held.name === seat)?.owns ?? [];
+export const trespass = (
+	seat: string | undefined,
+	project: string,
+	paths: string[],
+	seats: Holding[],
+): string | undefined => {
+	const root = canonical(project, project);
+	const place = (owned: string): string[] => within(root, canonical(owned, root)) ?? [];
+	const owns = seat === undefined ? [] : (seats.find(held => held.name === seat)?.owns ?? []);
+	const who = seat === undefined ? "This agent" : `The seat \`${seat}\``;
 	for (const path of paths) {
-		const target = within(project, path);
+		const target = within(root, canonical(path, project));
 		if (!target) continue;
 		const shown = target.join("/");
 		if (owns.length > 0) {
-			if (owns.some(owned => covers(owned, target))) continue;
+			if (owns.some(owned => covers(place(owned), target))) continue;
 			return `\`${shown}\` is outside the paths the seat \`${seat}\` owns: ${listed(owns)}. ${ASKING}`;
 		}
 		const holder = seats.find(
-			held => held.name !== seat && !ended(held.stage) && (held.owns ?? []).some(owned => covers(owned, target)),
+			held =>
+				held.name !== seat && !ended(held.stage) && (held.owns ?? []).some(owned => covers(place(owned), target)),
 		);
-		if (holder) return `\`${shown}\` belongs to the seat \`${holder.name}\`. The seat \`${seat}\` owns no paths. ${ASKING}`;
+		if (holder) return `\`${shown}\` belongs to the seat \`${holder.name}\`. ${who} owns no paths. ${ASKING}`;
 	}
 	return undefined;
 };

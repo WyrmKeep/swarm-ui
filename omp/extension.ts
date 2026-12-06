@@ -9,18 +9,31 @@ import {
 	realpathSync,
 	statSync,
 	watch,
+	writeFileSync,
 	writeSync,
 	type FSWatcher,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { briefed, type Item, itemsOf } from "./brief";
-import { type Broker, brokerRoot, isSeat, serve, socketPath } from "./broker";
-import { list, real } from "./disk";
-import { confirms, type Holding, reaches, targets, trespass, typesFromCode, typesFromShell } from "./guard";
-import { BWRAP, fits, jailed, PROBE, shares, swarmHome, ternSockets } from "./jail";
+import {
+	type Broker,
+	brokerRoot,
+	isSeat,
+	launcherPath,
+	launchersIn,
+	prepare,
+	recordPath,
+	serve,
+	socketPath,
+	strangerPath,
+} from "./broker";
+import { canonical, contents, install, list, real, remove } from "./disk";
+import { confirms, flat, type Holding, reaches, targets, trespass, typesFromCode, typesFromShell } from "./guard";
+import { BWRAP, type Channel, fits, invocation, PROBE, script, shares, swarmHome, ternSockets, unwrap } from "./jail";
 import {
 	cancel,
+	clip,
 	COORDINATOR,
 	done,
 	encode,
@@ -47,7 +60,7 @@ const DEFAULT_PROFILE = "task";
 const TASK_TOOL = "task";
 const BASH_TOOL = "bash";
 const SHELL_TOOLS: Record<string, true> = { bash: true, eval: true };
-const FILE_TOOLS: Record<string, true> = { write: true, edit: true };
+const FILE_TOOLS: Record<string, true> = { write: true, edit: true, ast_edit: true };
 const LEADERS: Record<string, true> = { [USER]: true, [COORDINATOR]: true };
 const ENDINGS: Record<string, true> = { completed: true, failed: true, aborted: true };
 const LIVE: Record<string, true> = { spawning: true, working: true };
@@ -56,7 +69,9 @@ const TELLING = ["path", "command", "pattern", "query", "url", "code"];
 const NOTE_LIMIT = 80;
 const BRIEFS_KEPT = 32;
 const CHECK_FAILED = 4;
-const SETTLE_MS = 20_000;
+const SETTLE_MS = 10_000;
+const SPAWN_BUDGET_MS = 20_000;
+const RECORD_MODE = 0o600;
 const SEEK_MS = 30_000;
 const SCAN_MS = 5_000;
 const PREFLIGHT = "pre-flight";
@@ -91,8 +106,14 @@ const NO_JAIL = "SWARM_JAIL=1 is set, but bubblewrap does not run here, so seats
 const NOT_JAILED = "The jail could not start for this seat.";
 const TOO_LONG =
 	"The jail passes a shell command as one argument, and Linux caps one argument at 128 KiB. Write the long text to a file with the `write` tool and run the file.";
+const NO_RECORD = "The swarm could not record this worker.";
+const TOO_SLOW =
+	"The swarm was too slow to answer, so this spawn was not claimed and nothing started. Run the task again.";
+const NOT_YOURS =
+	"That names the launcher of another seat. Write the command itself: the jail is put around every shell command of yours for you.";
 
 type Running = { seat: string; said: string; doing: string; spent: Usage; checked: boolean };
+type Sealed = { seat?: string; root: string; broker?: Channel; launcher: string; tape: string };
 type Bus = { on(name: string, handler: (event: unknown) => void): unknown };
 type Host = {
 	agent?: { kind?: string; id?: string };
@@ -130,9 +151,11 @@ const jobs = new Map<string, Running>();
 const seated = new Map<string, string>();
 const closing = new Map<string, Promise<void>>();
 const brokers = new Map<string, Broker>();
+const written = new Map<string, string>();
+const recorded = new Map<string, string>();
 const jail = { probed: undefined as Promise<boolean> | undefined };
 const scanned = { at: 0, found: [] as string[] };
-const lead = { spent: NO_USAGE, doing: "", sought: 0 };
+const lead = { spent: NO_USAGE, doing: "", sought: 0, runs: false };
 const snapshot = {
 	now: undefined as Standing | undefined,
 	reading: Promise.resolve(undefined) as Promise<Standing | undefined>,
@@ -155,8 +178,13 @@ const text = (content: unknown): string =>
 					.join("")
 			: "";
 
+const realTape = (): string => real(tape.path) ?? tape.path;
+
 const touchesTape = (target: string, cwd: string): boolean =>
-	tape.path.length > 0 && resolve(cwd, target) === tape.path;
+	tape.path.length > 0 && canonical(target, cwd) === realTape();
+
+const reachesTape = (command: string): boolean =>
+	reaches(command, tape.path) || (tape.path.length > 0 && reaches(command, realTape()));
 
 const sees = (now: Standing | undefined): boolean => now?.open === true && (now.tally?.seats ?? 0) > 0;
 
@@ -170,7 +198,20 @@ const log = (entry: Record<string, unknown>) => {
 	}
 };
 
+const forget = () => {
+	const where = real(tape.path);
+	const root = brokerRoot(process.env);
+	for (const [path, seat] of written) {
+		remove(path);
+		if (where !== undefined) remove(launcherPath(root, where, seat));
+	}
+	if (where !== undefined) remove(strangerPath(root, where));
+	written.clear();
+	recorded.clear();
+};
+
 const detach = () => {
+	forget();
 	try {
 		tape.watcher?.close();
 		if (tape.fd >= 0) closeSync(tape.fd);
@@ -178,7 +219,7 @@ const detach = () => {
 		tape.fd = -1;
 	}
 	Object.assign(tape, { path: "", fd: -1, read: 0, rest: "", watcher: undefined });
-	Object.assign(lead, { spent: NO_USAGE, doing: "" });
+	Object.assign(lead, { spent: NO_USAGE, doing: "", runs: false });
 	snapshot.now = undefined;
 	jobs.clear();
 	for (const broker of brokers.values()) broker.close();
@@ -205,7 +246,26 @@ const unshelter = (seat: string) => {
 	brokers.delete(seat);
 };
 
-const seatOf = (id: string): string => jobs.get(id)?.seat ?? id.split(".")[0];
+const rootOf = (id: string): string => id.split(".")[0];
+
+const seatOf = (id: string): string | undefined => {
+	const running = jobs.get(id) ?? jobs.get(rootOf(id));
+	if (running) return running.seat;
+	const where = real(tape.path);
+	if (where === undefined) return undefined;
+	const root = brokerRoot(process.env);
+	for (const worker of [id, rootOf(id)]) {
+		const path = recordPath(root, where, worker);
+		const known = recorded.get(path);
+		if (known !== undefined) return known;
+		const seat = contents(path)?.trim();
+		if (seat !== undefined && isSeat(seat)) {
+			recorded.set(path, seat);
+			return seat;
+		}
+	}
+	return undefined;
+};
 
 const hiddenSockets = (): string[] => {
 	if (Date.now() - scanned.at > SCAN_MS) {
@@ -253,9 +313,12 @@ const drain = (each: (line: Line) => void) => {
 };
 
 export default function swarm(pi: ExtensionAPI) {
-	const run = async (args: string[], cwd?: string) => {
+	const run = async (args: string[], cwd?: string, limit?: number) => {
 		try {
-			const result = await pi.exec(BIN, args, cwd ? { cwd } : {});
+			const result = await pi.exec(BIN, args, {
+				...(cwd ? { cwd } : {}),
+				...(limit === undefined ? {} : { signal: AbortSignal.timeout(limit) }),
+			});
 			return { code: result.code ?? 1, out: String(result.stdout ?? ""), err: String(result.stderr ?? "") };
 		} catch (error) {
 			return { code: 1, out: "", err: String(error) };
@@ -286,29 +349,39 @@ export default function swarm(pi: ExtensionAPI) {
 		return jail.probed;
 	};
 
-	const cage = async (id: string, input: Record<string, unknown>, ctx: Host) => {
-		const command = input.command;
-		const seat = seatOf(id);
+	const sealOf = async (id: string, input: Record<string, unknown>): Promise<Sealed | undefined> => {
 		const where = real(tape.path);
-		const jailable = process.env[JAIL] === JAIL_ON && typeof command === "string" && isSeat(seat);
-		if (!jailable || where === undefined) return undefined;
+		if (process.env[JAIL] !== JAIL_ON || typeof input.command !== "string" || where === undefined) return undefined;
+		const seat = seatOf(id);
 		const root = brokerRoot(process.env);
-		const socket = socketPath(root, where, seat);
-		if (!existsSync(socket)) return undefined;
+		const socket = seat === undefined ? undefined : socketPath(root, where, seat);
+		if (seat !== undefined && socket !== undefined && existsSync(socket)) {
+			return { seat, root, broker: { seat, socket }, launcher: launcherPath(root, where, seat), tape: where };
+		}
+		await snapshot.reading;
+		if (!sees(snapshot.now) || !(await jailing())) return undefined;
+		const launcher = seat === undefined ? strangerPath(root, where) : launcherPath(root, where, seat);
+		return { seat, root, launcher, tape: where };
+	};
+
+	const cage = async (sealed: Sealed, command: string, input: Record<string, unknown>, ctx: Host) => {
 		if (!fits(command)) return { block: true, reason: TOO_LONG };
 		await snapshot.reading;
 		const cwd = ctx.cwd ?? process.cwd();
 		const home = real(swarmHome(process.env));
 		const cell = {
-			seat,
-			cwd,
-			frozen: home === undefined ? [where] : [home, where],
-			...shares(seat, cwd, snapshot.now?.seats ?? [], real),
-			sockets: root,
-			socket,
+			frozen: home === undefined ? [sealed.tape] : [home, sealed.tape],
+			...shares(sealed.seat ?? "", cwd, snapshot.now?.seats ?? [], real),
+			sockets: sealed.root,
 			hidden: hiddenSockets(),
+			broker: sealed.broker,
 		};
-		return { input: { ...input, command: jailed(command, cell) } };
+		try {
+			install(sealed.launcher, script(cell));
+		} catch (error) {
+			return { block: true, reason: `${NOT_JAILED} ${String(error)}` };
+		}
+		return { input: { ...input, command: invocation(sealed.launcher, command) } };
 	};
 
 	const standing = async (): Promise<Standing | undefined> => {
@@ -390,6 +463,7 @@ export default function swarm(pi: ExtensionAPI) {
 		if (now?.open && (tally.seats ?? 0) > 0) await run(["close", "--tape", tape.path, "--", SUPERSEDED]);
 		if ((await run(["plan", "--new", "--goal", headline(goal)])).code !== 0) return true;
 		await attach();
+		lead.runs = tape.fd >= 0;
 		append(post(USER, COORDINATOR, goal));
 		return true;
 	};
@@ -398,9 +472,11 @@ export default function swarm(pi: ExtensionAPI) {
 		await attach();
 		const now = await refresh();
 		if (now?.open !== true) return ctx.ui.notify(NOTHING_OPEN, "info");
+		lead.runs = true;
 		const mine = [...jobs.values()].map(running => running.seat);
 		for (const held of now.seats ?? []) {
-			if (LIVE[held.stage ?? ""] && held.name && !mine.includes(held.name)) append(cancel(held.name, ORPHANED));
+			const gone = LIVE[held.stage ?? ""] && held.name && !mine.includes(held.name) && !closing.has(held.name);
+			if (gone && held.name) append(cancel(held.name, ORPHANED));
 		}
 		await panel(ctx, false);
 		const handover = await run(["resume", "--tape", tape.path]);
@@ -428,14 +504,16 @@ export default function swarm(pi: ExtensionAPI) {
 
 	const finish = async (running: Running) => {
 		const { seat, said, spent } = running;
+		const where = tape.path;
 		if (said) append(post(seat, COORDINATOR, said));
 		const summary = said || FINISHED;
 		if (!running.checked) return append(done(seat, summary, spent));
-		const args = ["done", "--tape", tape.path, "--usage", JSON.stringify(spent), "--", seat, gist(summary)];
+		const args = ["done", "--tape", where, "--usage", JSON.stringify(spent), "--", seat, gist(summary)];
 		const recorded = await run(args, host?.cwd);
 		if (recorded.code === 0) return;
 		const why = recorded.err.trim();
-		append(fail(seat, recorded.code === CHECK_FAILED ? why : `${NOT_RECORDED} ${why}`, spent));
+		const error = clip(recorded.code === CHECK_FAILED ? why : `${NOT_RECORDED} ${why}`);
+		await run(["fail", "--tape", where, "--usage", JSON.stringify(spent), "--", seat, error]);
 	};
 
 	const wire = (bus: Bus) => {
@@ -527,7 +605,7 @@ export default function swarm(pi: ExtensionAPI) {
 	});
 
 	pi.on("tool_execution_start", (event: ChildCall, ctx: Host) => {
-		if (ctx.agent?.kind !== MAIN || !sees(snapshot.now)) return;
+		if (ctx.agent?.kind !== MAIN || !lead.runs || !sees(snapshot.now)) return;
 		const doing = describe(event);
 		if (!doing || doing === lead.doing) return;
 		lead.doing = doing;
@@ -537,7 +615,9 @@ export default function swarm(pi: ExtensionAPI) {
 	pi.on("tool_result", async (event: ToolEvent, ctx: Host) => {
 		if (ctx.agent?.kind !== MAIN) return;
 		const command = String(event.input?.command ?? event.input?.code ?? "");
-		if (SHELL_TOOLS[event.toolName ?? ""] && PLAN.test(command)) await attach();
+		if (!SHELL_TOOLS[event.toolName ?? ""] || !PLAN.test(command)) return;
+		await attach();
+		lead.runs = tape.fd >= 0;
 	});
 
 	pi.on("tool_call", async (event: ToolEvent, ctx: Host) => {
@@ -550,23 +630,27 @@ export default function swarm(pi: ExtensionAPI) {
 			return orders(input);
 		}
 		if (!main && (SHELL_TOOLS[tool] || FILE_TOOLS[tool])) await seek();
-		const command = String(input.command ?? input.code ?? "");
+		const id = ctx.agent?.id ?? "";
+		const sealed = !main && tool === BASH_TOOL ? await sealOf(id, input) : undefined;
+		const given = String(input.command ?? input.code ?? "");
+		const command = sealed ? unwrap(given, sealed.launcher) : given;
+		if (sealed && launchersIn(flat(command), sealed.root).some(path => path !== sealed.launcher)) {
+			return { block: true, reason: NOT_YOURS };
+		}
 		if (SHELL_TOOLS[tool] && confirms(command) && (await open())) return { block: true, reason: ONLY_THE_USER };
-		if (SHELL_TOOLS[tool] && reaches(command, tape.path)) return { block: true, reason: NOT_THE_TAPE };
+		if (SHELL_TOOLS[tool] && reachesTape(command)) return { block: true, reason: NOT_THE_TAPE };
 		if (SHELL_TOOLS[tool] && (tool === "eval" ? typesFromCode(command) : typesFromShell(command))) {
 			const reason = await waiting();
 			if (reason) return { block: true, reason };
 		}
 		const aimed = FILE_TOOLS[tool] ? targets(input) : [];
 		if (aimed.some(target => touchesTape(target, ctx.cwd ?? "."))) return { block: true, reason: NOT_THE_TAPE };
-		const id = ctx.agent?.id ?? "";
 		if (!main && aimed.length > 0) {
 			await snapshot.reading;
-			const seat = seatOf(id);
-			const reason = trespass(seat, ctx.cwd ?? ".", aimed, snapshot.now?.seats ?? []);
+			const reason = trespass(seatOf(id), ctx.cwd ?? ".", aimed, snapshot.now?.seats ?? []);
 			if (reason) return { block: true, reason };
 		}
-		if (tool === BASH_TOOL && !main) return cage(id, input, ctx);
+		if (sealed) return cage(sealed, command, input, ctx);
 		const target = String(input.path ?? "");
 		const peer = PEER.exec(target)?.[1];
 		if (tool === "write" && peer && (await open())) {
@@ -580,6 +664,9 @@ export default function swarm(pi: ExtensionAPI) {
 
 	pi.on("before_subagent_spawn", async (event: SpawnEvent, ctx: Host) => {
 		if (ctx.agent?.kind !== MAIN) return;
+		const began = Date.now();
+		const left = () => SPAWN_BUDGET_MS - (Date.now() - began);
+		const late = () => left() <= 0;
 		const now = await refresh();
 		if (!sees(now)) return;
 		const item = briefs.get(event.parentToolCallId ?? "")?.[event.itemIndex ?? 0] ?? {};
@@ -587,8 +674,10 @@ export default function swarm(pi: ExtensionAPI) {
 		const agent = typeof event.agent === "string" ? event.agent : event.agent?.name;
 		const profile = String(agent ?? item.agent ?? DEFAULT_PROFILE);
 		const model = String(event.patterns?.[0] ?? event.modelRole ?? "");
+		if (late()) return { block: true, reason: TOO_SLOW };
 		if (closing.size > 0) await Promise.race([Promise.all([...closing.values()]), Bun.sleep(SETTLE_MS)]);
-		const claim = await run(["spawn", "--tape", tape.path, "--", seat, profile, model]);
+		if (late()) return { block: true, reason: TOO_SLOW };
+		const claim = await run(["spawn", "--tape", tape.path, "--", seat, profile, model], undefined, left());
 		log({ op: "claim", seat, profile, accepted: claim.code === 0 });
 		if (claim.code !== 0) {
 			return {
@@ -596,16 +685,29 @@ export default function swarm(pi: ExtensionAPI) {
 				reason: `The swarm tape did not accept this spawn (${claim.err.trim() || "no reason given"}). While a swarm is open, every task is a planned seat on the profile the user confirmed: name the task after its seat and use that agent. \`swarm status\` shows the cast.`,
 			};
 		}
-		if (await jailing()) {
+		const worker = String(event.spawnKey ?? seat);
+		const root = brokerRoot(process.env);
+		const where = real(tape.path) ?? tape.path;
+		let broke: string | undefined;
+		try {
+			prepare(root);
+			const record = recordPath(root, where, worker);
+			writeFileSync(record, seat, { mode: RECORD_MODE });
+			written.set(record, seat);
+		} catch (error) {
+			broke = `${NO_RECORD} ${String(error)}`;
+		}
+		if (broke === undefined && (await jailing())) {
 			try {
-				brokers.set(seat, await serve(brokerRoot(process.env), realpathSync(tape.path), seat, put));
+				brokers.set(seat, await serve(root, where, seat, put));
 			} catch (error) {
-				const reason = `${NOT_JAILED} ${String(error)}`;
-				append(fail(seat, reason));
-				return { block: true, reason };
+				broke = `${NOT_JAILED} ${String(error)}`;
 			}
 		}
-		const worker = String(event.spawnKey ?? seat);
+		if (broke !== undefined) {
+			append(fail(seat, broke));
+			return { block: true, reason: broke };
+		}
 		const checked = Boolean(now?.seats?.find(held => held.name === seat)?.check);
 		jobs.set(worker, { seat, said: "", doing: "", spent: NO_USAGE, checked });
 		log({ op: "start", seat });
