@@ -100,6 +100,7 @@ pub fn headline(swarm: &Swarm, phase: Phase) -> String {
             tally.failed,
             seats(tally.failed)
         ),
+        Phase::Complete if tally.seats == 0 => "Closed before any seat was planned".to_owned(),
         Phase::Complete => format!(
             "Closed with {} of {} {} done",
             tally.done,
@@ -120,12 +121,14 @@ pub fn status(swarm: &Swarm, now: Ms, limit: Ms) -> String {
         let _ = writeln!(out, "{}", goal.line);
     }
     let (opened, heard) = swarm.span().unwrap_or((now, now));
+    let posts = swarm.posts();
     let _ = writeln!(
         out,
-        "{} · {} · {} posts over {}",
+        "{} · {} · {} {} over {}",
         phase_word(phase),
         headline(swarm, phase),
-        swarm.posts(),
+        posts,
+        if posts == 1 { "post" } else { "posts" },
         span(heard.saturating_sub(opened))
     );
     let _ = writeln!(out, "\nthreads");

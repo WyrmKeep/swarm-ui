@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 use std::io::{self, IsTerminal, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use swarm_tape::{Actor, Event, Line, Offer, Pick, Plan, Profile, Reel, Swarm, Verdict};
+use swarm_tape::{Actor, Event, Goal, Line, Offer, Pick, Plan, Profile, Reel, Swarm, Verdict};
 
 use crate::store::{self, Follow};
 use crate::{profiles, text};
@@ -21,6 +21,7 @@ pub const HELP: &str = "swarm: one tape, folded.
 
 coordinator
   swarm plan [--new] < plan.json          goal, threads and seats; --new opens a tape (at --tape when given)
+  swarm plan --new --goal TEXT            the task alone, ahead of its plan; the next plan --new fills that tape
   swarm profiles [--json]                 agent profiles found on this machine
   swarm offer < offer.json                a recommended profile per seat, with the reason
   swarm wait --for cast|settled|closed    block until the tape says so [--timeout SECONDS]
@@ -35,7 +36,7 @@ a seat
   swarm fail SEAT [ERROR | -]             its error
 
 the user
-  swarm confirm --all | SEAT=PROFILE...   seal the cast
+  swarm confirm --all | SEAT=PROFILE...   seal the cast; refused in an agent's shell
 
 every command takes --tape PATH; without it $SWARM_TAPE, then this directory's tape.
 words after -- are never read as flags.
@@ -46,6 +47,15 @@ line (or the swarm closed while waiting), 3 timed out. note always exits 0 once 
 const WAIT_SECONDS: u64 = 600;
 const MILLIS: u64 = 1000;
 const WAITS: [&str; 3] = ["cast", "settled", "closed"];
+const AGENT_MARKS: [&str; 7] = [
+    "AGENT",
+    "AI_AGENT",
+    "CLAUDECODE",
+    "GEMINI_CLI",
+    "CURSOR_AGENT",
+    "CODEX_SANDBOX",
+    "OPENCODE",
+];
 
 #[derive(Default)]
 pub struct Args {
@@ -56,7 +66,7 @@ pub struct Args {
 
 impl Args {
     pub fn parse(raw: impl Iterator<Item = String>) -> Self {
-        const VALUED: [&str; 5] = ["tape", "by", "for", "timeout", "stall"];
+        const VALUED: [&str; 6] = ["tape", "by", "for", "timeout", "stall", "goal"];
         let mut args = Self::default();
         let mut raw = raw.peekable();
         let mut literal = false;
@@ -152,10 +162,28 @@ fn leader(args: &Args) -> Actor {
     }
 }
 
+fn awaits_its_plan(tape: &Path) -> bool {
+    store::load(tape)
+        .is_ok_and(|reel| matches!(reel.live(), Swarm::Open(_)) && reel.live().tally().seats == 0)
+}
+
 fn plan(args: &Args) -> Outcome {
-    let plan: Plan = serde_json::from_str(&stdin()?).map_err(|error| format!("plan: {error}"))?;
+    let plan = match args.flag("goal") {
+        Some(title) => Plan {
+            goal: Goal {
+                title: title.to_owned(),
+                line: String::new(),
+            },
+            threads: Vec::new(),
+            seats: Vec::new(),
+        },
+        None => serde_json::from_str(&stdin()?).map_err(|error| format!("plan: {error}"))?,
+    };
     plan.check().map_err(fault)?;
-    if args.has("new") || store::resolve(args.flag("tape")).is_none() {
+    let fills = store::resolve(args.flag("tape")).is_some_and(|tape| {
+        !args.has("new") || (args.flag("tape").is_none() && awaits_its_plan(&tape))
+    });
+    if !fills {
         let tape = store::create(&plan.goal.title, args.flag("tape")).map_err(fault)?;
         let line = Line {
             t: store::now(),
@@ -201,6 +229,15 @@ fn offer(args: &Args) -> Outcome {
 }
 
 fn confirm(args: &Args) -> Outcome {
+    if let Some(mark) = AGENT_MARKS
+        .into_iter()
+        .find(|mark| std::env::var_os(mark).is_some_and(|value| !value.is_empty()))
+    {
+        eprintln!(
+            "rejected: only the user confirms the cast, with Enter in the Swarm panel or `swarm confirm` in a terminal of their own. This shell belongs to an agent ({mark} is set). Run `swarm wait --for cast` and wait."
+        );
+        return Ok(ExitCode::from(REJECTED));
+    }
     let cast: BTreeMap<String, String> = if args.has("all") {
         let reel = store::load(&tape(args)?).map_err(fault)?;
         let Swarm::Open(open) = reel.live() else {
