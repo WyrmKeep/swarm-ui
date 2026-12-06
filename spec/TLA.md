@@ -205,12 +205,13 @@ Dispatchers: the log does not name one, so each `claim` gets a dispatcher of its
 - Only dispatcher and reaper behaviour is validated. The tape lines are all accepted as writes, so the check does not say who may write a line; the fold's rules and the properties above do.
 - It validates one run. It does not say the extension is right, only that this run could have come from the model.
 
-**The pairs in `spec/traces/`.** They are written by hand, in the real formats.
+**The pairs in `spec/traces/`.** Two are written by hand, in the real formats. One is a real run.
 
 - `honest.tape.jsonl` and `honest.ops.jsonl`: a plan with `after`, `owns` and a `check`, an offer, a confirm with a budget, five claims (three accepted, two rejected: one that waits for the lexer, one over budget), starts, notes by seats and the coordinator, a decision, a post, a `done` with a passing check, a `fail`, a budget raised by the user, a `cancel` that the reaper acts on, and a `close`. 23 steps, `ok`.
+- `textkit.tape.jsonl` and `textkit.ops.jsonl`: a real omp session on 2026-12-06. One Opus coordinator, five seats, each with its own files and its own check, the last one after the other four; five decisions, a budget of $2.00, 91 tape lines and 15 ops. The offer's list of profiles was cut down to the one that was cast, with its description replaced, and the byte positions in the ops log were moved to match; nothing else was changed. 96 steps, `ok`.
 - `control.tape.jsonl` and `control.ops.jsonl`: two dispatchers claim one seat, the fold takes the first `spawn` and rejects the second, and both start a worker. The second `start` has no accepted claim behind it, so `trace.sh` prints `FAIL` at step 7 of 7 and exits 1. This is the log of the naive dispatcher of `SwarmNaive`.
 
-`bash spec/check.sh` runs both and expects `ok` for the first and `FAIL` for the second.
+`bash spec/check.sh` runs all three and expects `ok` for the first two and `FAIL` for the third.
 
 **Adding a real pair.** Run a swarm with the ops log on, in a scratch state directory so the user's tapes stay as they are:
 

@@ -8,6 +8,7 @@ cargo test --workspace
 bun test omp
 bun omp/fixture.ts
 git diff --exit-code -- omp/lines.fixture.jsonl
+python3 eval/verify.py
 if [ "${SWARM_CHECK:-all}" = "all" ]; then
 	fresh="$(mktemp -d)"
 	(cd proofs && lake build && lake exe traces "$fresh")

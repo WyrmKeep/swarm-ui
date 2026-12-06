@@ -80,6 +80,7 @@ run SwarmReapCancelled Swarm 13 "Temporal propert(ies were|y EndedSeatProcessSto
 run SwarmNaive SwarmNaive 12 "Invariant AtMostOneProcessPerSeat is violated" "naive dispatcher, two of them"
 run SwarmNaiveStale SwarmNaive 12 "Invariant ProcessBackedBySpawn is violated" "naive dispatcher, stale check"
 trace honest 0 "^ok" "trace validation, a run that fits"
+trace textkit 0 "^ok" "trace validation, a real omp run"
 trace control 1 "no action of the model matches this step" "control: start without a claim"
 
 reduced=$(distinct_of "$work/SwarmReduced.out")
