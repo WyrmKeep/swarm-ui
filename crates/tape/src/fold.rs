@@ -161,24 +161,51 @@ impl Seat {
         }
         self
     }
+}
 
-    pub fn collides(&self, other: &Self) -> bool {
+struct Fit<'a> {
+    name: &'a str,
+    after: &'a [String],
+    owns: &'a [String],
+    ended: bool,
+}
+
+impl<'a> Fit<'a> {
+    fn kept(seat: &'a Seat) -> Self {
+        Self {
+            name: &seat.name,
+            after: &seat.after,
+            owns: &seat.owns,
+            ended: seat.life.ended(),
+        }
+    }
+
+    fn planned(spec: &'a SeatSpec) -> Self {
+        Self {
+            name: &spec.name,
+            after: &spec.after,
+            owns: &spec.owns,
+            ended: false,
+        }
+    }
+
+    fn collides(&self, other: &Self) -> bool {
         self.owns
             .iter()
             .any(|mine| other.owns.iter().any(|theirs| overlap(mine, theirs)))
     }
 
     fn follows(&self, other: &Self) -> bool {
-        self.after.contains(&other.name)
+        self.after.iter().any(|name| name == other.name)
     }
 }
 
-fn fits(seats: &[Seat]) -> Result<(), Why> {
+fn fits(seats: &[Fit<'_>]) -> Result<(), Why> {
     let fault = |fault| Err(Why::Plan(fault));
-    let place = |name: &String| seats.iter().position(|seat| &seat.name == name);
+    let place = |name: &String| seats.iter().position(|seat| seat.name == name);
     if seats
         .iter()
-        .flat_map(|seat| &seat.after)
+        .flat_map(|seat| seat.after)
         .any(|name| place(name).is_none())
     {
         return fault(PlanFault::UnknownAfter);
@@ -204,14 +231,11 @@ fn fits(seats: &[Seat]) -> Result<(), Why> {
         return fault(PlanFault::Loops);
     }
     for (at, seat) in seats.iter().enumerate() {
-        if seat.life.ended() {
+        if seat.ended {
             continue;
         }
-        let apart = |other: &Seat| {
-            other.life.ended()
-                || !seat.collides(other)
-                || seat.follows(other)
-                || other.follows(seat)
+        let apart = |other: &Fit<'_>| {
+            other.ended || !seat.collides(other) || seat.follows(other) || other.follows(seat)
         };
         if !seats[..at].iter().all(apart) {
             return fault(PlanFault::Collides);
@@ -317,8 +341,9 @@ impl Swarm {
 
 impl Open {
     fn begin(plan: &Plan, at: Ms) -> Result<Self, Why> {
+        let fit: Vec<Fit<'_>> = plan.seats.iter().map(Fit::planned).collect();
+        fits(&fit)?;
         let seats: Vec<Seat> = plan.seats.iter().map(Seat::planned).collect();
-        fits(&seats)?;
         Ok(Self {
             goal: plan.goal.clone(),
             threads: plan.threads.clone(),
@@ -466,7 +491,27 @@ impl Open {
         if stranded {
             return Err(Why::Plan(PlanFault::Strands));
         }
-        let mut old: Vec<Option<Seat>> = self.seats.iter().cloned().map(Some).collect();
+        let known = |name: &str| self.seats.iter().find(|seat| seat.name == name);
+        let listed = |name: &str| plan.seats.iter().any(|spec| spec.name == name);
+        let fit: Vec<Fit<'_>> = plan
+            .seats
+            .iter()
+            .map(|spec| match known(&spec.name) {
+                Some(seat) if seat.life.started() => Fit::kept(seat),
+                _ => Fit::planned(spec),
+            })
+            .chain(
+                self.seats
+                    .iter()
+                    .filter(|seat| seat.life.started() && !listed(&seat.name))
+                    .map(Fit::kept),
+            )
+            .collect();
+        fits(&fit)?;
+        let mut old: Vec<Option<Seat>> = std::mem::take(&mut self.seats)
+            .into_iter()
+            .map(Some)
+            .collect();
         let mut seats = Vec::with_capacity(plan.seats.len() + old.len());
         for spec in &plan.seats {
             let was = old
@@ -479,7 +524,6 @@ impl Open {
             });
         }
         seats.extend(old.into_iter().flatten().filter(|seat| seat.life.started()));
-        fits(&seats)?;
         self.goal.clone_from(&plan.goal);
         self.threads.clone_from(&plan.threads);
         self.seats = seats;
