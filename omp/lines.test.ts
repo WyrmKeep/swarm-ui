@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { clip, gist, headline, POST_LIMIT } from "./lines";
+import { clip, gist, headline, note, POST_LIMIT } from "./lines";
 import { sample } from "./sample";
 
 const FIXTURE = join(import.meta.dir, "lines.fixture.jsonl");
@@ -12,6 +12,11 @@ test("lines start with the clock so a reader can find them inside a torn line", 
 
 test("the fixture the Rust fold parses is what this module writes", () => {
 	expect(readFileSync(FIXTURE, "utf8")).toBe(sample());
+});
+
+test("a note names its tool only when it has one", () => {
+	expect(note("lexer", "Adding Span", "edit", 1).e).toEqual({ note: { text: "Adding Span", tool: "edit" } });
+	expect(note("lexer", "Thinking", "", 1).e).toEqual({ note: { text: "Thinking" } });
 });
 
 test("a summary is the first line that says something", () => {

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use swarm_tape::{Line, Swarm};
+use swarm_tape::{Event, Line, Swarm};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -54,6 +54,11 @@ fn lines_written_by_the_omp_extension_parse() {
         .collect();
     assert_eq!(lines.len(), 6);
     assert!(text.lines().all(|row| row.starts_with("{\"t\":")));
+    assert!(
+        lines
+            .iter()
+            .any(|line| matches!(&line.e, Event::Note { tool: Some(tool), .. } if tool == "edit"))
+    );
     for line in &lines {
         assert_eq!(
             line.to_bytes(),

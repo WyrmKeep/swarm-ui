@@ -17,8 +17,15 @@ impl Script {
         });
     }
 
-    fn note(&mut self, after: Ms, seat: &str, text: &str) {
-        self.say(after, seat, Event::Note { text: text.into() });
+    fn note(&mut self, after: Ms, seat: &str, tool: &str, text: &str) {
+        self.say(
+            after,
+            seat,
+            Event::Note {
+                text: text.into(),
+                tool: Some(tool.into()),
+            },
+        );
     }
 
     fn post(&mut self, after: Ms, from: &str, to: &str, body: &str) {
@@ -248,11 +255,16 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "You own `src/lexer.rs`. Every token must carry its line and column. Do not touch the \
          parser. Post `[done]` with the diff summary when `cargo test lexer` passes.",
     );
-    s.note(6, "auditor", "Reading src/parser/expr.rs");
-    s.note(4, "lexer", "Reading src/lexer.rs");
-    s.note(31, "auditor", "Searching for unwrap() in the parser");
-    s.note(22, "lexer", "Adding Span to Token");
-    s.note(40, "auditor", "Running the parser on the examples");
+    s.note(6, "auditor", "read", "Reading src/parser/expr.rs");
+    s.note(4, "lexer", "read", "Reading src/lexer.rs");
+    s.note(
+        31,
+        "auditor",
+        "grep",
+        "Searching for unwrap() in the parser",
+    );
+    s.note(22, "lexer", "edit", "Adding Span to Token");
+    s.note(40, "auditor", "bash", "Running the parser on the examples");
     s.post(
         58,
         "auditor",
@@ -285,9 +297,9 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "You own `tests/fixtures/`. One input and one golden error per failure in \
          `notes/failures.md`. Do not edit `src/`.",
     );
-    s.note(8, "messages", "Reading notes/failures.md");
-    s.note(5, "fixtures", "Reading notes/failures.md");
-    s.note(47, "lexer", "Running cargo test lexer");
+    s.note(8, "messages", "read", "Reading notes/failures.md");
+    s.note(5, "fixtures", "read", "Reading notes/failures.md");
+    s.note(47, "lexer", "bash", "Running cargo test lexer");
     s.post(
         36,
         "lexer",
@@ -309,10 +321,15 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "The lexer is done. Spans are `{ line, col, len }` and columns count bytes; say so if \
          that breaks a message.",
     );
-    s.note(12, "messages", "Writing expected-token messages");
-    s.note(64, "fixtures", "Writing fixtures 1 to 9");
-    s.note(118, "messages", "Replacing the four unwrap() panics");
-    s.note(95, "fixtures", "Writing fixtures 10 to 14");
+    s.note(12, "messages", "write", "Writing expected-token messages");
+    s.note(64, "fixtures", "write", "Writing fixtures 1 to 9");
+    s.note(
+        118,
+        "messages",
+        "edit",
+        "Replacing the four unwrap() panics",
+    );
+    s.note(95, "fixtures", "write", "Writing fixtures 10 to 14");
     s.post(
         140,
         "messages",
@@ -334,7 +351,7 @@ pub fn tape(now: Ms) -> Vec<Line> {
             summary: "14 fixtures with golden errors".into(),
         },
     );
-    s.note(160, "messages", "Running cargo test parser");
+    s.note(160, "messages", "bash", "Running cargo test parser");
     s.post(
         92,
         "messages",
@@ -355,7 +372,7 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "verifier",
         "Run `cargo test --test fixtures` and post the result. Change nothing.",
     );
-    s.note(7, "verifier", "Running cargo test --test fixtures");
+    s.note(7, "verifier", "bash", "Running cargo test --test fixtures");
     s.post(
         83,
         "verifier",
@@ -389,9 +406,14 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "Fixture 7 fails: the caret lands one column left after a multi-byte character. \
          Columns count bytes; the renderer needs characters. You own `src/parser/render.rs`.",
     );
-    s.note(9, "spans", "Reading src/parser/render.rs");
-    s.note(52, "spans", "Converting byte columns to character columns");
-    s.note(88, "spans", "Running cargo test --test fixtures");
+    s.note(9, "spans", "read", "Reading src/parser/render.rs");
+    s.note(
+        52,
+        "spans",
+        "edit",
+        "Converting byte columns to character columns",
+    );
+    s.note(88, "spans", "bash", "Running cargo test --test fixtures");
     s.post(
         61,
         "spans",

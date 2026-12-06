@@ -2,7 +2,7 @@ import { cancel, done, encode, fail, note, post } from "./lines";
 
 export const sample = (): string =>
 	[
-		note("lexer", "Adding Span to Token", 1),
+		note("lexer", "Adding Span to Token", "edit", 1),
 		post("coordinator", "lexer", "You own `src/lexer.rs`.", 2),
 		post("lexer", "coordinator", "[done] 41 tests pass.", 3),
 		done("lexer", "\n\n  Span on every token  \nmore", 4),

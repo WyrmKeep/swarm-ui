@@ -1,4 +1,4 @@
-{"t":1,"by":"lexer","e":{"note":{"text":"Adding Span to Token"}}}
+{"t":1,"by":"lexer","e":{"note":{"text":"Adding Span to Token","tool":"edit"}}}
 {"t":2,"by":"coordinator","e":{"post":{"to":"lexer","body":"You own `src/lexer.rs`."}}}
 {"t":3,"by":"lexer","e":{"post":{"to":"coordinator","body":"[done] 41 tests pass."}}}
 {"t":4,"by":"lexer","e":{"done":{"summary":"Span on every token"}}}

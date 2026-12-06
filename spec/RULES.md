@@ -12,6 +12,7 @@ The reference is `crates/tape/src/fold.rs`. This page states the same rules in w
 - `by`: `user`, `coordinator`, or a seat's name.
 - `e`: one event, an object with exactly one key.
 - In `cast` and `picks`, a seat named twice takes its last entry.
+- A `note` may name the tool the seat is running: `{"note": {"text": "Running the tests", "tool": "bash"}}`. It is there to be shown; the fold reads only `text`.
 - A line's position in the file is its order. Writers append with one `write` on a descriptor opened with `O_APPEND`. Lines start with `{"t":`; a reader that meets a line it cannot parse tries again from each later `{"t":` inside it and keeps the first that parses, so a torn fragment costs only itself. A writer whose `write` returns short reports an error; it does not write the rest.
 
 ## State

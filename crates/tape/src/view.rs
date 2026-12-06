@@ -32,6 +32,10 @@ impl Stage {
     pub fn ended(self) -> bool {
         matches!(self, Self::Done | Self::Failed | Self::Cancelled)
     }
+
+    pub fn waits(self) -> bool {
+        matches!(self, Self::Planned | Self::Cast)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
