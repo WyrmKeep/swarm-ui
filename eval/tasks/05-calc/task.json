@@ -1,0 +1,8 @@
+{
+  "title": "A small expression language: lexer, parser, evaluator",
+  "kind": "coupled",
+  "language": "python",
+  "check": "python3 -m unittest discover -s hidden_tests",
+  "swarm_should_help": true,
+  "why": "Lexer, parser and evaluator can be written side by side, but only after the token and tree shapes (with source positions) are agreed."
+}

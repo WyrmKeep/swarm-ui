@@ -45,17 +45,18 @@ Races are settled by one rule: **claim by appending, then read back to learn whe
 
 One JSON object per line: `{"t": <ms>, "by": "<actor>", "e": {<event>}}`. `by` is `user`, `coordinator` or a seat's name. The line's position in the file is its sequence number; `t` is for display and stall detection only.
 
-Ten events:
+Eleven events:
 
 | Event | By | Meaning |
 |---|---|---|
-| `plan` | coordinator | Goal (title, line), threads (groups by outcome), seats (one named piece of work each, in one thread, with the tools it needs). Replaces the previous plan. |
-| `offer` | coordinator | The agent profiles found on this machine, and for each seat the one the coordinator recommends, with the sentence of the profile that justifies it. |
-| `confirm` | user | The cast: seat → profile. Only the user's line counts. |
-| `spawn` | coordinator | A claim to start a seat on its confirmed profile, with the resolved model. |
-| `note` | a seat | What it is doing now. Also its heartbeat. |
+| `plan` | coordinator | Goal (title, line), threads (groups by outcome), seats (one named piece of work each, in one thread, with the tools it needs). A seat may also say which seats it comes `after`, which paths it `owns`, and a `check` command that proves its work. Replaces the previous plan. |
+| `offer` | coordinator | The agent profiles found on this machine, and for each seat the one the coordinator recommends, with the sentence of the profile that justifies it. Each profile carries what a seat on it has typically cost here. |
+| `confirm` | user | The cast: seat → profile. And, or instead, a budget. Only the user's line counts. |
+| `spawn` | coordinator | A claim to start a seat on its confirmed profile, with the resolved model. Rejected while a seat it comes after is not Done, and once the budget is spent. |
+| `note` | a seat, the coordinator | What it is doing now, with which tool, and what it has used so far. Also its heartbeat. |
 | `post` | anyone | A message on the board: from, to, body. |
-| `done` / `fail` | a seat | Its result or its error. Terminal. |
+| `decide` | anyone | A choice every seat follows, under a key. The latest per key stands. |
+| `done` / `fail` | a seat | Its result or its error, with its usage. Terminal. A seat with a check is Done only by a line that carries a passing run of it. |
 | `cancel` | user, coordinator | Stops a seat. Terminal. |
 | `close` | user, coordinator | Ends the swarm. Every seat still live is cancelled by the fold itself. |
 
@@ -87,7 +88,7 @@ What is deliberately not stored:
 
 - **Phase** (empty, planning, pre-flight, spawning, active, stalled, error, complete) is a function of the seats and the clock.
 - **Stalled** is `live and silent for longer than the limit`. It needs no event, so it cannot disagree with the tape.
-- **Counts, thread progress, who waits on whom** are folds.
+- **Counts, thread progress, who waits on whom, what was spent and whether the budget is reached** are folds.
 
 The fold is total: a line that is malformed, out of order, from the wrong actor or against the life cycle is rejected and counted, and changes nothing. Readers therefore agree on the state whatever was appended, in whatever interleaving.
 
@@ -107,6 +108,10 @@ The fold is total: a line that is malformed, out of order, from the wrong actor 
 | I10 | A worker whose seat was cancelled or closed is eventually stopped (no orphans) | TLA+ liveness, the omp reaper |
 | I11 | The system never deadlocks: there are no locks, and every wait is on the tape with a timeout | TLA+ |
 | I12 | A reader that dies and restarts reaches the same state as one that never died | the breaker test |
+| I13 | A seat that has a run had only Done seats in its `after` | fold, Lean, TLA+ |
+| I14 | Two live seats never own overlapping paths | fold (the plan orders them), Lean, TLA+; the omp edit guard keeps each seat inside its own |
+| I15 | A Done seat that has a check carries a passing run of it | fold, Lean, TLA+ |
+| I16 | No seat starts once the swarm has spent its budget, and only the user changes the budget | fold, Lean, TLA+ |
 
 ## 6. The parts
 
@@ -126,9 +131,9 @@ flowchart LR
     tape -. "tail" .-> ext
 ```
 
-- **`swarm`**, one Rust binary. It is the CLI every harness uses, the fold, and the UI. No daemon, no server, no interpreter.
-- **The omp extension**, TypeScript running inside omp. It listens to omp's own subagent events and appends lines with one `write` on a file descriptor it keeps open. It asks the binary only at rare decision points (the spawn gate).
-- **The skill**, plain Markdown: how a coordinator in any profile or harness runs a swarm through the CLI.
+- **`swarm`**, one Rust binary. It is the CLI, the fold, and the UI. No daemon, no server, no interpreter. It also runs a seat's check (`swarm check`, `swarm done`), prints the standing part of a seat's brief (`swarm brief`), a handover page (`swarm resume`), a report (`swarm report`) and an OpenTelemetry trace (`swarm export --otel`).
+- **The omp extension**, TypeScript running inside omp. It listens to omp's own subagent events and appends lines with one `write` on a file descriptor it keeps open. It asks the binary only at decision points: the spawn gate, a seat's brief, and a finished seat's check. It sums each worker's and the coordinator's usage, refuses an edit outside a seat's paths, and can put each seat's shell in a jail (`omp/JAIL.md`).
+- **The skill**, plain Markdown: how a coordinator decides whether a task is a swarm, plans it, and runs it through the CLI.
 - **The UI**, a Tern screen surface over the Tern Surface Protocol (`tern-sdk`). Tern lays out, draws and animates; the program sends what is on screen. Outside Tern, `swarm status` prints the same state as text.
 
 Not a web page. Tern already draws tables, tabs, sliders and agent rows natively and themes them; a browser pane would be heavier and would look foreign.
@@ -137,16 +142,17 @@ Not a web page. Tern already draws tables, tabs, sliders and agent rows natively
 
 ```
 head     [robot]  Goal title   line · 48 posts over 3h 25m            [Live]  [Close…]
-tabs     Overview   Board 48   Members 23   Tape
+tabs     Overview   Board 48   Members 23   Graph   Tape
 view     the lens, a table at full width beside the selected item's card
 dock     ⏮ ◀ ▶ ▶|   ────────●──────  4 of 48 · 20:53 (+1s)   1×      keys
 ```
 
 | Lens | Shows |
 |---|---|
-| Overview | Stats (seats done, running, threads open, posts), then threads as a table beside the selected thread's seats |
-| Board | Every post, numbered, beside the selected post in full. In replay the selection follows the playhead |
-| Members | The coordinator, then who is working, waiting and finished, one native `agent` row each: thread, task, model, tool calls, time, and under a working seat the tool it runs now and why. Enter opens a member's facts, last post and brief |
+| Overview | Stats (seats done, running, spent against the budget, posts), then threads as a table with their cost beside the selected thread's seats, and the decisions |
+| Board | Every post and decision, numbered, beside the selected one in full. In replay the selection follows the playhead |
+| Members | The coordinator, then who is working, waiting and finished, one native `agent` row each: thread, task, model, tool calls, tokens, cost, time; what a waiting seat waits for; a passed check; and under a working seat the tool it runs now and why. Enter opens a member's facts, last post and brief |
+| Graph | One node per seat, an arrow to each seat that waits for it, drawn as themed SVG, beside the selected seat |
 | Tape | A lane per seat with its activity along the tape, beside the post under the playhead |
 
 Every state is designed, and the robot has a pose for it:
@@ -181,7 +187,7 @@ At run time Tern paints the mask in the current tone's own colour, straight from
 
 ## 9. Pre-flight
 
-Before anything spawns, the coordinator appends an `offer`: the profiles discovered on the machine (name, model, tools, description) and one recommendation per seat with the profile's own words as the reason. A seat that needs a tool the profile lacks cannot be cast to it. The UI shows the cast; the user changes what they like and confirms. In omp the extension refuses any spawn that the tape has not accepted, and refuses a model's attempt to confirm on the user's behalf.
+Before anything spawns, the coordinator appends an `offer`: the profiles discovered on the machine (name, model, tools, description) and one recommendation per seat with the profile's own words as the reason. A seat that needs a tool the profile lacks cannot be cast to it. `swarm offer` adds to each profile what a seat on it has typically cost in this machine's past tapes. The UI shows the cast and that cost; the user changes what they like, sets a budget if they want one, and confirms. In omp the extension refuses any spawn that the tape has not accepted, and refuses a model's attempt to confirm on the user's behalf or to type into the panel while a decision waits there.
 
 ## 10. Speed
 
@@ -199,21 +205,26 @@ Each is measured against the obvious first version (a shell, Python or Node hook
 
 ## 11. Proof and tests
 
-- **TLA+** (`spec/`): the tape, the fold's guards, the coordinator, the user, a dispatcher and workers that can crash, and writers that append anything at all. TLC checks I2, I3, I5, I9 as safety, I10 and termination as liveness, and the absence of deadlock.
-- **Lean 4** (`proofs/`): the fold as a function, with I1–I6 proved for every tape, not just the ones a model checker reaches.
+- **TLA+** (`spec/`): the tape, the fold's guards, the coordinator, the user, a dispatcher and workers that can crash, and writers that append anything at all. TLC checks I2, I3, I5, I9, I13 to I16 as safety, I10 and termination as liveness, and the absence of deadlock.
+- **Trace validation** (`spec/trace.sh`): the tape of a real run and the log of what the extension's dispatcher and reaper did are checked, step by step, to be a behaviour of that model.
+- **Lean 4** (`proofs/`): the fold as a function, with I1 to I6 and I13 to I16 proved for every tape, not just the ones a model checker reaches.
 - **Differential**: Lean emits traces and the states it derives; the Rust fold must derive the same.
 - **The test meant to break it**: 64 writers append at full speed, some dying mid-line, some lying about who they are, some sending events out of order, while a reader is killed and restarted at random. At the end every reader, the incremental fold and the fold from zero must agree line for line, and no seat may be live in a closed swarm.
+- **Fuzzing and mutation** (`fuzz/`): three fuzz targets on the reader and the fold, and `cargo mutants` on the tape crate to show the tests notice a changed rule.
+- **Evals** (`eval/`): twelve tasks with hidden acceptance tests, each given to one agent and to a swarm. This measures what the proofs cannot: whether the swarm did the job better.
 
 ## 12. Repository
 
 ```
 crates/tape     events, fold, invariants (no I/O)
 crates/swarm    CLI, tail, UI
-omp/            extension
-skills/swarm/   the portable skill
+omp/            extension, jail, broker
+skills/swarm/   the coordinator's skill
 tern/           palette command for Tern
 robot/          Blender script, poses, renders
 spec/  proofs/  TLA+ and Lean
+fuzz/           fuzz targets
+eval/           tasks, runner, failure labels
 ```
 
 No comments in code, anywhere. `./check.sh` runs a comment scan, format, lints, tests, the Lean build and TLC; a pull request merges only when it is green at its head.

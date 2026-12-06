@@ -1,5 +1,5 @@
-use crate::event::{Goal, Ms, Pick, Profile, Thread};
-use crate::fold::{Ended, Life, Run, Seat, Settled, Swarm};
+use crate::event::{Checked, Goal, Ms, Pick, Profile, Thread, Usage};
+use crate::fold::{Decision, Ended, Life, Run, Seat, Settled, Swarm};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Phase {
@@ -90,6 +90,7 @@ pub struct ThreadRoll<'a> {
     pub thread: &'a Thread,
     pub tally: Tally,
     pub state: ThreadState,
+    pub micros: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -146,6 +147,41 @@ impl<'a> SeatView<'a> {
         match self {
             Self::Open(seat) => seat.pick.as_ref(),
             Self::Settled(_) => None,
+        }
+    }
+
+    pub fn after(self) -> &'a [String] {
+        match self {
+            Self::Open(seat) => &seat.after,
+            Self::Settled(seat) => &seat.after,
+        }
+    }
+
+    pub fn owns(self) -> &'a [String] {
+        match self {
+            Self::Open(seat) => &seat.owns,
+            Self::Settled(seat) => &seat.owns,
+        }
+    }
+
+    pub fn check(self) -> &'a str {
+        match self {
+            Self::Open(seat) => &seat.check,
+            Self::Settled(seat) => &seat.check,
+        }
+    }
+
+    pub fn usage(self) -> Usage {
+        match self {
+            Self::Open(seat) => seat.usage,
+            Self::Settled(seat) => seat.usage,
+        }
+    }
+
+    pub fn checked(self) -> Option<Checked> {
+        match self.ended() {
+            Some((_, Ended::Done { check, .. })) => *check,
+            _ => None,
         }
     }
 
@@ -252,6 +288,58 @@ impl Swarm {
         }
     }
 
+    pub fn budget(&self) -> u64 {
+        match self {
+            Self::Empty => 0,
+            Self::Open(open) => open.budget,
+            Self::Closed(closed) => closed.budget,
+        }
+    }
+
+    pub fn lead(&self) -> Usage {
+        match self {
+            Self::Empty => Usage::default(),
+            Self::Open(open) => open.lead,
+            Self::Closed(closed) => closed.lead,
+        }
+    }
+
+    pub fn spent(&self) -> u64 {
+        self.seats().fold(self.lead().micros, |sum, seat| {
+            sum.saturating_add(seat.usage().micros)
+        })
+    }
+
+    pub fn broke(&self) -> bool {
+        self.budget() > 0 && self.spent() >= self.budget()
+    }
+
+    pub fn decisions(&self) -> &[Decision] {
+        match self {
+            Self::Empty => &[],
+            Self::Open(open) => &open.decisions,
+            Self::Closed(closed) => &closed.decisions,
+        }
+    }
+
+    pub fn waits<'a>(&'a self, seat: SeatView<'a>) -> impl Iterator<Item = &'a str> + 'a {
+        seat.after()
+            .iter()
+            .map(String::as_str)
+            .filter(|name| self.seat(name).is_none_or(|dep| dep.stage() != Stage::Done))
+    }
+
+    pub fn held(&self, seat: SeatView<'_>) -> bool {
+        seat.stage().waits()
+            && self
+                .waits(seat)
+                .any(|name| self.seat(name).is_none_or(|dep| dep.stage().ended()))
+    }
+
+    pub fn ready(&self, seat: SeatView<'_>) -> bool {
+        seat.stage() == Stage::Cast && self.waits(seat).next().is_none()
+    }
+
     pub fn span(&self) -> Option<(Ms, Ms)> {
         match self {
             Self::Empty => None,
@@ -296,8 +384,10 @@ impl Swarm {
             .iter()
             .map(|thread| {
                 let mut tally = Tally::default();
+                let mut micros = 0_u64;
                 for seat in self.seats().filter(|seat| seat.thread() == thread.id) {
                     tally.count(seat.stage());
+                    micros = micros.saturating_add(seat.usage().micros);
                 }
                 let state = if tally.live() > 0 {
                     ThreadState::Moving
@@ -312,6 +402,7 @@ impl Swarm {
                     thread,
                     tally,
                     state,
+                    micros,
                 }
             })
             .collect()
@@ -366,6 +457,16 @@ impl Swarm {
         }
         if tally.cast == 0 && tally.failed > 0 {
             return Phase::Error;
+        }
+        let stuck = self
+            .seats()
+            .filter(|seat| seat.stage() == Stage::Cast)
+            .all(|seat| self.held(seat));
+        if tally.cast > 0 && stuck {
+            return Phase::Error;
+        }
+        if tally.cast > 0 && open.broke() {
+            return Phase::Stalled;
         }
         if silent {
             return Phase::Stalled;

@@ -1,6 +1,7 @@
 import SwarmTape.Model
 import SwarmTape.Fold
 import SwarmTape.Lists
+import SwarmTape.Rows
 import SwarmTape.Reseat
 import SwarmTape.Plan
 import SwarmTape.Seats
@@ -12,6 +13,7 @@ import SwarmTape.Stage
 import SwarmTape.Homes
 import SwarmTape.Consent
 import SwarmTape.Theorems
+import SwarmTape.Invariants
 import SwarmTape.Digest
 import SwarmTape.Json
 import SwarmTape.Generator

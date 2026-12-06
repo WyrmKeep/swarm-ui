@@ -1,0 +1,19 @@
+{"t":1765000000000,"by":"coordinator","e":{"plan":{"goal":{"title":"Add a lexer and a parser","line":"Tokens first, then the tree"},"threads":[{"id":"core","title":"Core","goal":"The lexer and the parser"},{"id":"docs","title":"Docs","goal":"The user guide"}],"seats":[{"name":"lexer","thread":"core","task":"Write the lexer","needs":["edit","bash"],"owns":["src/lexer.rs"],"check":"cargo test lexer"},{"name":"parser","thread":"core","task":"Write the parser","needs":["edit","bash"],"after":["lexer"],"owns":["src"]},{"name":"docs","thread":"docs","task":"Write the guide","needs":["edit"],"owns":["docs/guide.md"]}]}}}
+{"t":1765000001000,"by":"coordinator","e":{"offer":{"profiles":[{"name":"coder","model":"anthropic/claude-sonnet-4","tools":["read","edit","bash"],"about":"Edits code and runs commands."},{"name":"writer","model":"anthropic/claude-haiku-4","tools":["read","edit"],"about":"Writes prose."}],"picks":{"lexer":{"profile":"coder","why":"Needs the test runner."},"parser":{"profile":"coder","why":"Needs the test runner."},"docs":{"profile":"writer","why":"Prose only."}}}}}
+{"t":1765000002000,"by":"user","e":{"confirm":{"cast":{"lexer":"coder","parser":"coder","docs":"writer"},"budget":200000}}}
+{"t":1765000003000,"by":"coordinator","e":{"spawn":{"seat":"lexer","profile":"coder","model":"anthropic/claude-sonnet-4"}}}
+{"t":1765000003100,"by":"coordinator","e":{"spawn":{"seat":"docs","profile":"writer","model":"anthropic/claude-haiku-4"}}}
+{"t":1765000003200,"by":"coordinator","e":{"spawn":{"seat":"parser","profile":"coder","model":"anthropic/claude-sonnet-4"}}}
+{"t":1765000010000,"by":"lexer","e":{"note":{"text":"Reading the grammar","usage":{"input":1200,"output":300,"micros":40000}}}}
+{"t":1765000011000,"by":"docs","e":{"note":{"text":"Outline written","usage":{"input":900,"output":200,"micros":30000}}}}
+{"t":1765000012000,"by":"coordinator","e":{"note":{"text":"Waiting for the lexer","usage":{"input":3000,"output":500,"micros":20000}}}}
+{"t":1765000013000,"by":"lexer","e":{"decide":{"key":"token-span","text":"Tokens carry a span of byte offsets."}}}
+{"t":1765000014000,"by":"docs","e":{"post":{"to":"coordinator","body":"Which section comes first?"}}}
+{"t":1765000030000,"by":"lexer","e":{"done":{"summary":"The lexer passes its tests.","check":{"exit":0,"ms":812},"usage":{"input":5200,"output":1400,"micros":150000}}}}
+{"t":1765000031000,"by":"coordinator","e":{"spawn":{"seat":"parser","profile":"coder","model":"anthropic/claude-sonnet-4"}}}
+{"t":1765000032000,"by":"user","e":{"confirm":{"budget":400000}}}
+{"t":1765000033000,"by":"coordinator","e":{"spawn":{"seat":"parser","profile":"coder","model":"anthropic/claude-sonnet-4"}}}
+{"t":1765000040000,"by":"parser","e":{"note":{"text":"Parser skeleton compiles","usage":{"input":800,"output":250,"micros":25000}}}}
+{"t":1765000050000,"by":"docs","e":{"fail":{"error":"The guide does not build.","usage":{"input":1500,"output":400,"micros":45000}}}}
+{"t":1765000060000,"by":"coordinator","e":{"cancel":{"seat":"parser","reason":"Wrong approach"}}}
+{"t":1765000070000,"by":"coordinator","e":{"close":{"outcome":"Stopped by the coordinator"}}}

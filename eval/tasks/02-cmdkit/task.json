@@ -1,0 +1,8 @@
+{
+  "title": "Six text commands for a small Node CLI",
+  "kind": "broad",
+  "language": "node",
+  "check": "node --test hidden_tests/*.test.js",
+  "swarm_should_help": true,
+  "why": "Six commands in six files that only share a dispatcher line; each seat can own one command."
+}

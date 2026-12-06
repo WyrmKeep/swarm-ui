@@ -37,6 +37,7 @@ pub fn parse(text: &str) -> Option<Profile> {
         model: String::new(),
         tools: None,
         about: String::new(),
+        typical: None,
     };
     let mut open: Option<&str> = None;
     for line in lines {

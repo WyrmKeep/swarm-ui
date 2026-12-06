@@ -6,6 +6,7 @@ jar=${TLA2TOOLS:-$HOME/.local/share/tla2tools/tla2tools.jar}
 work=${TLC_WORK:-/tmp/tlc-swarm}/mutants
 mkdir -p "$work"
 failures=0
+nothing="{}"
 all_started=$SECONDS
 
 write_config() {
@@ -22,12 +23,18 @@ write_config() {
         echo "    Needs = {basic}"
         echo "    Covers = {{p, basic}, {q, basic}}"
         echo "    Dispatchers = {d1}"
+        echo "    Paths = ${paths:-$nothing}"
+        echo "    Costs = ${costs:-$nothing}"
+        echo "    Budgets = ${budgets:-$nothing}"
+        echo "    Keys = ${keys:-$nothing}"
         echo "    User = user"
         echo "    Coordinator = coordinator"
         echo "    Nil = nil"
         echo "    AdversaryOn = TRUE"
         echo "    FullAlphabet = FALSE"
         echo "    ReaperStopsAllEnded = TRUE"
+        echo "    OrderingOn = ${ordering:-FALSE}"
+        echo "    ChecksOn = ${checks:-FALSE}"
         echo "INVARIANTS"
         for item in $invariants; do
             echo "    $item"
@@ -55,7 +62,7 @@ mutant() {
     mkdir -p "$dir"
     sed "$@" "$here/Swarm.tla" > "$dir/Swarm.tla"
     if cmp -s "$here/Swarm.tla" "$dir/Swarm.tla"; then
-        printf 'FAIL  %-22s the mutation changed nothing\n' "$name"
+        printf 'FAIL  %-26s the mutation changed nothing\n' "$name"
         failures=$((failures + 1))
         return
     fi
@@ -65,9 +72,9 @@ mutant() {
     code=$?
     seconds=$((SECONDS - started))
     if grep -q -e "$marker" "$dir/out"; then
-        printf 'ok    %-22s caught by %-34s exit %-3s %4ss\n' "$name" "$invariants $properties" "$code" "$seconds"
+        printf 'ok    %-26s caught by %-40s exit %-3s %4ss\n' "$name" "$invariants $properties" "$code" "$seconds"
     else
-        printf 'FAIL  %-22s survived %s (exit %s) see %s\n' "$name" "$invariants$properties" "$code" "$dir/out"
+        printf 'FAIL  %-26s survived %s (exit %s) see %s\n' "$name" "$invariants $properties" "$code" "$dir/out"
         failures=$((failures + 1))
     fi
 }
@@ -102,6 +109,26 @@ mutant reaper-idle Spec "TypeOK" "EndedSeatProcessStops" \
     "Temporal properties were violated" -e 's/^    \/\\ Reapable(s)$/    \/\\ FALSE/'
 mutant reaper-unfair Spec "TypeOK" "EndedSeatProcessStops" \
     "Temporal properties were violated" -e 's/^Fairness == .*$/Fairness == TRUE/'
+ordering=TRUE mutant spawn-ignores-after SafetySpec "TypeOK Order" "" \
+    "Invariant Order is violated" \
+    -e '/^ *\/\\ sw.seats\[e.seat\].after \\subseteq DoneSeats(sw)$/d'
+costs="{1}" budgets="{1}" mutant spawn-ignores-budget SafetySpec "TypeOK" "BudgetGate" \
+    "Action property BudgetGate is violated" -e '/^ *\/\\ ~Broke(sw)$/d'
+checks=TRUE mutant done-ignores-check SafetySpec "TypeOK Proof" "" \
+    "Invariant Proof is violated" -e '/^ *\/\\ (sw.seats\[by\].check => e.proved)$/d'
+paths="{m}" mutant plan-accepts-collision SafetySpec "TypeOK Apart" "" \
+    "Invariant Apart is violated" -e 's/^    \/\\ NoCollisions(seats)$/    \/\\ TRUE/'
+ordering=TRUE mutant replan-moves-started-after SafetySpec "TypeOK Order" "" \
+    "Invariant Order is violated" \
+    -e 's/^        THEN \[seat EXCEPT !.thread = spec.thread\]$/        THEN [seat EXCEPT !.thread = spec.thread, !.after = spec.after]/'
+paths="{m}" mutant replan-moves-started-owns SafetySpec "TypeOK" "StartedSeatsKeepTheirTerms" \
+    "Action property StartedSeatsKeepTheirTerms is violated" \
+    -e 's/^        THEN \[seat EXCEPT !.thread = spec.thread\]$/        THEN [seat EXCEPT !.thread = spec.thread, !.owns = spec.owns]/'
+budgets="{1}" mutant confirm-budget-by-anyone SafetySpec "TypeOK" "BudgetOnlyByUser" \
+    "Action property BudgetOnlyByUser is violated" \
+    -e 's/IF by = User \/\\ ConfirmValid(sw, e)/IF (by = User \\\/ ~\\E s \\in Seats : e.cast[s] \/= Nil) \/\\ ConfirmValid(sw, e)/'
+keys="{k}" mutant decide-accepts-blank SafetySpec "TypeOK" "OnlyGoodDecisions" \
+    "Action property OnlyGoodDecisions is violated" -e '/^ *\/\\ ~e.blank$/d'
 
 echo "total $((SECONDS - all_started))s, $failures mutant(s) not caught"
 [ "$failures" -eq 0 ]

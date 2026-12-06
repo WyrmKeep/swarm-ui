@@ -7,7 +7,9 @@ use swarm_tape::{Actor, Event, Line, Ms, Phase, Reel, Row, Stage, Swarm};
 use tern_sdk::Key;
 use tern_sdk::ui::Node;
 
+use super::graph;
 use crate::store::{self, Follow};
+use crate::text;
 
 pub const BEAT: Duration = Duration::from_millis(900);
 pub const SPEEDS: [u32; 3] = [1, 2, 4];
@@ -15,23 +17,38 @@ pub const WINDOW: usize = 100;
 pub const BLOCK: usize = 25;
 pub const LANE: usize = 24;
 pub const POLL: Duration = Duration::from_secs(1);
+pub const LENSES: usize = Lens::ALL.len();
+
+const CENT: u64 = 10_000;
+const DOLLAR: u64 = 100 * CENT;
+const CENT_DIGITS: usize = 2;
+const WHOLE_DIGITS: usize = 5;
+const BUDGET_CENTS: [u64; 10] = [50, 100, 200, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lens {
     Overview,
     Board,
     Members,
+    Graph,
     Tape,
 }
 
 impl Lens {
-    pub const ALL: [Self; 4] = [Self::Overview, Self::Board, Self::Members, Self::Tape];
+    pub const ALL: [Self; 5] = [
+        Self::Overview,
+        Self::Board,
+        Self::Members,
+        Self::Graph,
+        Self::Tape,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Overview => "overview",
             Self::Board => "board",
             Self::Members => "members",
+            Self::Graph => "graph",
             Self::Tape => "tape",
         }
     }
@@ -48,6 +65,61 @@ impl Lens {
         let count = Self::ALL.len();
         Self::ALL[(self.index() + if back { count - 1 } else { 1 }) % count]
     }
+}
+
+pub fn budget_text(micros: u64) -> String {
+    if micros == 0 {
+        return String::new();
+    }
+    let (whole, part) = (micros / DOLLAR, micros % DOLLAR);
+    if part == 0 {
+        return whole.to_string();
+    }
+    let digits = format!("{part:06}");
+    format!("{whole}.{:0<CENT_DIGITS$}", digits.trim_end_matches('0'))
+}
+
+pub fn budget_micros(text: &str) -> u64 {
+    text::dollars(text).unwrap_or(0)
+}
+
+fn type_mark(text: &mut String, mark: char) {
+    if mark == '.' && !text.contains('.') {
+        if text.is_empty() {
+            text.push('0');
+        }
+        text.push('.');
+    } else if mark.is_ascii_digit() {
+        let room = match text.split_once('.') {
+            Some((_, part)) => part.len() < CENT_DIGITS,
+            None => text.len() < WHOLE_DIGITS,
+        };
+        if !room {
+            return;
+        }
+        if text == "0" {
+            text.clear();
+        }
+        text.push(mark);
+    }
+}
+
+fn raised(current: u64, spent: u64) -> u64 {
+    let floor = current.max(spent);
+    BUDGET_CENTS
+        .iter()
+        .map(|cents| cents * CENT)
+        .find(|step| *step > floor)
+        .unwrap_or(current)
+}
+
+fn lowered(current: u64) -> u64 {
+    BUDGET_CENTS
+        .iter()
+        .rev()
+        .map(|cents| cents * CENT)
+        .find(|step| *step < current)
+        .unwrap_or(current)
 }
 
 #[derive(Clone, Debug)]
@@ -68,6 +140,8 @@ pub enum Msg {
     Confirm,
     AskClose,
     AskCancel(String),
+    AskBudget,
+    Step(bool),
     Yes,
     No,
     Filter(String),
@@ -77,6 +151,7 @@ pub enum Msg {
 pub enum Ask {
     Close,
     Cancel(String),
+    Budget(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,13 +184,16 @@ pub struct App {
     pub head: Head,
     past: Swarm,
     pub lens: Lens,
-    picked: [Option<String>; 4],
+    picked: [Option<String>; LENSES],
     pub play: Option<Instant>,
     pub speed: u32,
     pub ask: Option<Ask>,
     pub draft: BTreeMap<String, String>,
     pub everything: bool,
     pub note: String,
+    pub wanted: Option<u64>,
+    pub cols: u32,
+    pub cell_w: f64,
     pub limit: Ms,
     pub still: bool,
     pub wall: Ms,
@@ -125,6 +203,7 @@ pub struct App {
     index: Vec<Beat>,
     indexed: usize,
     scanned: usize,
+    notes: HashMap<String, Vec<usize>>,
     wrote: HashMap<String, Vec<usize>>,
     said: HashMap<String, Vec<usize>>,
     briefed: HashMap<String, usize>,
@@ -139,13 +218,16 @@ impl App {
             head: Head::Live,
             past: Swarm::Empty,
             lens: Lens::Overview,
-            picked: [None, None, None, None],
+            picked: Default::default(),
             play: None,
             speed: SPEEDS[0],
             ask: None,
             draft: BTreeMap::new(),
             everything: false,
             note: String::new(),
+            wanted: None,
+            cols: 0,
+            cell_w: 0.0,
             limit,
             still,
             wall: store::now(),
@@ -155,6 +237,7 @@ impl App {
             index: Vec::new(),
             indexed: 0,
             scanned: 0,
+            notes: HashMap::new(),
             wrote: HashMap::new(),
             said: HashMap::new(),
             briefed: HashMap::new(),
@@ -197,21 +280,29 @@ impl App {
                 .entry(line.by.as_str().to_owned())
                 .or_default()
                 .push(row);
-            if let Event::Post { to, .. } = &line.e {
-                self.said
+            match &line.e {
+                Event::Post { to, .. } => {
+                    self.said
+                        .entry(line.by.as_str().to_owned())
+                        .or_default()
+                        .push(row);
+                    self.briefed.entry(to.as_str().to_owned()).or_insert(row);
+                }
+                Event::Note { .. } => self
+                    .notes
                     .entry(line.by.as_str().to_owned())
                     .or_default()
-                    .push(row);
-                self.briefed.entry(to.as_str().to_owned()).or_insert(row);
+                    .push(row),
+                _ => {}
             }
         }
         self.scanned = self.reel.len();
     }
 
-    pub fn is_post(&self, row: usize) -> bool {
+    pub fn is_entry(&self, row: usize) -> bool {
         self.reel.rows()[row]
             .applied()
-            .is_some_and(|line| matches!(line.e, Event::Post { .. }))
+            .is_some_and(|line| matches!(line.e, Event::Post { .. } | Event::Decide { .. }))
     }
 
     pub fn beats(&self) -> &[Beat] {
@@ -277,16 +368,20 @@ impl App {
             .saturating_sub(usize::from(signed_off)) as u64
     }
 
+    pub fn last_note(&self, actor: &str) -> Option<(&str, Option<&str>, Ms)> {
+        let rows = self.notes.get(actor)?;
+        let at = rows
+            .partition_point(|row| *row < self.rows())
+            .checked_sub(1)?;
+        let line = self.reel.rows()[rows[at]].applied()?;
+        match &line.e {
+            Event::Note { text, tool, .. } => Some((text.as_str(), tool.as_deref(), line.t)),
+            _ => None,
+        }
+    }
+
     pub fn tool(&self, seat: &str) -> Option<&str> {
-        let rows = self.wrote.get(seat)?;
-        let shown = rows.partition_point(|row| *row < self.rows());
-        rows[..shown]
-            .iter()
-            .rev()
-            .find_map(|row| match &self.reel.rows()[*row].applied()?.e {
-                Event::Note { tool, .. } => Some(tool.as_deref()),
-                _ => None,
-            })?
+        self.last_note(seat)?.1
     }
 
     pub fn thread_title(&self, id: &str) -> String {
@@ -335,12 +430,13 @@ impl App {
                 .board()
                 .1
                 .iter()
-                .filter(|beat| self.everything || self.is_post(beat.row))
+                .filter(|beat| self.everything || self.is_entry(beat.row))
                 .map(|beat| beat.row.to_string())
                 .collect(),
             Lens::Members => std::iter::once(swarm_tape::COORDINATOR.to_owned())
                 .chain(self.members().into_iter().map(str::to_owned))
                 .collect(),
+            Lens::Graph => graph::order(swarm),
             Lens::Tape => swarm.seats().map(|seat| seat.name().to_owned()).collect(),
         }
     }
@@ -370,7 +466,9 @@ impl App {
             .map(str::to_owned)
             .or_else(|| match lens {
                 Lens::Board => choices.last().cloned(),
-                Lens::Overview | Lens::Members | Lens::Tape => choices.first().cloned(),
+                Lens::Overview | Lens::Members | Lens::Graph | Lens::Tape => {
+                    choices.first().cloned()
+                }
             })
     }
 
@@ -441,6 +539,7 @@ impl App {
         self.pick(Lens::Board, row.map(|row| row.to_string()));
         if let Some(Actor::Seat(name)) = self.current().map(|(_, line)| line.by.clone()) {
             self.pick(Lens::Tape, Some(name.clone()));
+            self.pick(Lens::Graph, Some(name.clone()));
             self.pick(Lens::Members, Some(name));
         }
     }
@@ -531,8 +630,27 @@ impl App {
         if cast.is_empty() {
             return;
         }
-        self.write(Actor::User, Event::Confirm { cast });
+        let budget = self.wanted.take();
+        self.write(Actor::User, Event::Confirm { cast, budget });
         self.draft.clear();
+    }
+
+    fn set_budget(&mut self, micros: u64) {
+        if self.phase() == Phase::Preflight {
+            self.wanted = Some(micros);
+        } else if micros != self.swarm().budget() {
+            self.write(
+                Actor::User,
+                Event::Confirm {
+                    cast: BTreeMap::new(),
+                    budget: Some(micros),
+                },
+            );
+        }
+    }
+
+    pub fn budget_now(&self) -> u64 {
+        self.wanted.unwrap_or_else(|| self.swarm().budget())
     }
 
     fn cycle(&mut self, back: bool) {
@@ -570,7 +688,7 @@ impl App {
                     self.seek(at + 1);
                 }
             }
-            Msg::Open(Lens::Tape | Lens::Overview, id) => {
+            Msg::Open(Lens::Tape | Lens::Overview | Lens::Graph, id) => {
                 if self.swarm().seat(&id).is_some() {
                     self.lens = Lens::Members;
                     self.unfolded = Some(id.clone());
@@ -620,7 +738,17 @@ impl App {
             Msg::Confirm => {}
             Msg::AskClose if self.can_act() => self.ask = Some(Ask::Close),
             Msg::AskCancel(seat) if self.can_act() => self.ask = Some(Ask::Cancel(seat)),
-            Msg::AskClose | Msg::AskCancel(_) => {}
+            Msg::AskBudget if self.can_act() && self.phase() != Phase::Planning => {
+                self.ask = Some(Ask::Budget(budget_text(self.budget_now())));
+            }
+            Msg::AskClose | Msg::AskCancel(_) | Msg::AskBudget => {}
+            Msg::Step(up) => {
+                let spent = self.swarm().spent();
+                if let Some(Ask::Budget(text)) = &mut self.ask {
+                    let now = budget_micros(text);
+                    *text = budget_text(if up { raised(now, spent) } else { lowered(now) });
+                }
+            }
             Msg::Yes => match self.ask.take() {
                 Some(Ask::Close) => self.write(
                     Actor::User,
@@ -635,6 +763,7 @@ impl App {
                         reason: "Cancelled from the panel.".into(),
                     },
                 ),
+                Some(Ask::Budget(text)) => self.set_budget(budget_micros(&text)),
                 None => {}
             },
             Msg::No => self.ask = None,
@@ -651,9 +780,11 @@ impl App {
         self.wrote.clear();
         self.said.clear();
         self.briefed.clear();
+        self.notes.clear();
         *self.drawn.borrow_mut() = Drawn::default();
         self.draft.clear();
-        self.picked = [None, None, None, None];
+        self.wanted = None;
+        self.picked = Default::default();
         self.unfolded = None;
         self.ask = None;
         self.go_live();
@@ -682,11 +813,7 @@ impl App {
 
     pub fn key(&mut self, key: &Key) -> bool {
         if self.ask.is_some() {
-            if key.is("enter") {
-                self.update(Msg::Yes);
-            } else if key.is("escape") {
-                self.update(Msg::No);
-            }
+            self.ask_key(key);
             return true;
         }
         let preflight = self.lens == Lens::Overview && self.phase() == Phase::Preflight;
@@ -712,6 +839,8 @@ impl App {
             self.update(Msg::Live);
         } else if key.is("s") {
             self.update(Msg::Speed);
+        } else if key.is("b") {
+            self.update(Msg::AskBudget);
         } else if key.is("d") && matches!(self.source, Source::Nothing) {
             self.update(Msg::Demo);
         } else if key.is("f") && self.lens == Lens::Board {
@@ -726,8 +855,8 @@ impl App {
             if let Some(id) = self.selection(self.lens) {
                 self.update(Msg::Open(self.lens, id));
             }
-        } else if key.is("x") && self.lens == Lens::Members {
-            if let Some(seat) = self.selection(Lens::Members)
+        } else if key.is("x") && matches!(self.lens, Lens::Members | Lens::Graph) {
+            if let Some(seat) = self.selection(self.lens)
                 && self
                     .swarm()
                     .seat(&seat)
@@ -739,5 +868,50 @@ impl App {
             self.update(Msg::AskClose);
         }
         true
+    }
+
+    fn ask_key(&mut self, key: &Key) {
+        if key.is("enter") {
+            self.update(Msg::Yes);
+        } else if key.is("escape") {
+            self.update(Msg::No);
+        } else if key.is("up") {
+            self.update(Msg::Step(true));
+        } else if key.is("down") {
+            self.update(Msg::Step(false));
+        } else if let Some(Ask::Budget(text)) = &mut self.ask {
+            if key.is("backspace") {
+                text.pop();
+            } else if let Some(typed) = key.typed() {
+                for mark in typed.chars() {
+                    type_mark(text, mark);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{budget_micros, budget_text, lowered, raised};
+
+    const CENT: u64 = 10_000;
+    const DOLLAR: u64 = 1_000_000;
+
+    #[test]
+    fn a_budget_reads_back_as_it_was_typed() {
+        for micros in [DOLLAR, 2 * DOLLAR + 50 * CENT, 12 * DOLLAR + 5 * CENT] {
+            assert_eq!(budget_micros(&budget_text(micros)), micros);
+        }
+        assert_eq!(budget_text(0), "");
+        assert_eq!(budget_micros(""), 0);
+    }
+
+    #[test]
+    fn raising_clears_what_is_already_spent_and_lowering_goes_down() {
+        let spent = 2 * DOLLAR + CENT;
+        assert!(raised(2 * DOLLAR, spent) > spent);
+        assert!(lowered(2 * DOLLAR) < 2 * DOLLAR);
+        assert_eq!(lowered(0), 0);
     }
 }

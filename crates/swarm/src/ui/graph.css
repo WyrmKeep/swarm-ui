@@ -1,0 +1,126 @@
+.sf-image[data-role='swarm.graph'] {
+	--swarm-edge: rgb(from var(--t1) r g b / 38%);
+	--swarm-edge-hot: var(--accent);
+	--swarm-edge-lost: var(--sf-bad);
+	--swarm-fill: 9%;
+	--swarm-line: 46%;
+	--swarm-weight: 1.25;
+	--swarm-weight-hot: 2;
+	--swarm-ring: 30%;
+	--swarm-dash: 4 3;
+	--swarm-name: 12.5px;
+	--swarm-small: 11.5px;
+	max-width: 100%;
+}
+
+.sf-image[data-role='swarm.graph'] .tone-accent {
+	--tc: var(--sf-accent, var(--accent));
+}
+
+.sf-image[data-role='swarm.graph'] .tone-info {
+	--tc: var(--sf-info);
+}
+
+.sf-image[data-role='swarm.graph'] .tone-pending {
+	--tc: var(--live);
+}
+
+.sf-image[data-role='swarm.graph'] .tone-warning {
+	--tc: var(--sf-warn);
+}
+
+.sf-image[data-role='swarm.graph'] .tone-success {
+	--tc: var(--sf-ok);
+}
+
+.sf-image[data-role='swarm.graph'] .tone-error {
+	--tc: var(--sf-bad);
+}
+
+.sf-image[data-role='swarm.graph'] .tone-muted {
+	--tc: var(--sf-muted);
+}
+
+.sf-image[data-role='swarm.graph'] .under {
+	fill: var(--panel);
+}
+
+.sf-image[data-role='swarm.graph'] .box {
+	fill: rgb(from var(--tc) r g b / var(--swarm-fill));
+	stroke: rgb(from var(--tc) r g b / var(--swarm-line));
+	stroke-width: var(--swarm-weight);
+}
+
+.sf-image[data-role='swarm.graph'] .held .box {
+	stroke: var(--tc);
+	stroke-dasharray: var(--swarm-dash);
+}
+
+.sf-image[data-role='swarm.graph'] .sel .box {
+	stroke: var(--accent);
+	stroke-width: var(--swarm-weight-hot);
+}
+
+.sf-image[data-role='swarm.graph'] .ring {
+	fill: none;
+	stroke: rgb(from var(--accent) r g b / var(--swarm-ring));
+	stroke-width: var(--swarm-weight-hot);
+}
+
+.sf-image[data-role='swarm.graph'] .nm {
+	fill: var(--t1);
+	font-family: var(--sans);
+	font-size: var(--swarm-name);
+	font-weight: 600;
+}
+
+.sf-image[data-role='swarm.graph'] .st {
+	fill: var(--tc);
+	font-family: var(--sans);
+	font-size: var(--swarm-small);
+}
+
+.sf-image[data-role='swarm.graph'] .co {
+	fill: var(--t3);
+	font-family: var(--sans);
+	font-size: var(--swarm-small);
+}
+
+.sf-image[data-role='swarm.graph'] .cap {
+	fill: var(--t3);
+	font-family: var(--sans);
+	font-size: var(--swarm-small);
+}
+
+.sf-image[data-role='swarm.graph'] .edge {
+	fill: none;
+	stroke: var(--swarm-edge);
+	stroke-width: var(--swarm-weight);
+}
+
+.sf-image[data-role='swarm.graph'] .edge.open {
+	stroke-dasharray: var(--swarm-dash);
+}
+
+.sf-image[data-role='swarm.graph'] .edge.lost {
+	stroke: var(--swarm-edge-lost);
+	stroke-dasharray: var(--swarm-dash);
+}
+
+.sf-image[data-role='swarm.graph'] .edge.hot {
+	stroke: var(--swarm-edge-hot);
+	stroke-width: var(--swarm-weight-hot);
+}
+
+.sf-image[data-role='swarm.graph'] .head {
+	fill: var(--swarm-edge);
+	stroke: none;
+}
+
+.sf-image[data-role='swarm.graph'] .head.lost {
+	fill: var(--swarm-edge-lost);
+}
+
+.sf-image[data-role='swarm.graph'] .head.hot {
+	fill: var(--swarm-edge-hot);
+}

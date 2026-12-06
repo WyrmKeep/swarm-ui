@@ -1,0 +1,4232 @@
+[
+ {
+  "order": {
+   "customer": "Customer 0",
+   "items": [
+    {
+     "sku": "S0-0",
+     "qty": 7,
+     "price": 25.05
+    }
+   ],
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 0",
+   "lines": [
+    {
+     "sku": "S0-0",
+     "qty": 7,
+     "unitCents": 2505,
+     "netCents": 17535,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 17535,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 17535
+  },
+  "text": "Invoice for Customer 0\n7 x S0-0 @ 25.05 = 175.35\nSubtotal: 175.35\nTax (0%): 0.00\nShipping: 0.00\nTotal: 175.35\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 1",
+   "items": [
+    {
+     "sku": "S1-0",
+     "qty": 3,
+     "price": 104.03
+    },
+    {
+     "sku": "S1-1",
+     "qty": 10,
+     "price": 4.05
+    },
+    {
+     "sku": "S1-2",
+     "qty": 2,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 2.5,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 1",
+   "lines": [
+    {
+     "sku": "S1-0",
+     "qty": 3,
+     "unitCents": 10403,
+     "netCents": 31209,
+     "discountCents": 3121,
+     "taxCents": 702
+    },
+    {
+     "sku": "S1-1",
+     "qty": 10,
+     "unitCents": 405,
+     "netCents": 4050,
+     "discountCents": 405,
+     "taxCents": 91
+    },
+    {
+     "sku": "S1-2",
+     "qty": 2,
+     "unitCents": 999,
+     "netCents": 1998,
+     "discountCents": 200,
+     "taxCents": 45
+    }
+   ],
+   "subtotalCents": 37257,
+   "discountCents": 3726,
+   "taxCents": 838,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 34369
+  },
+  "text": "Invoice for Customer 1\n3 x S1-0 @ 104.03 = 312.09\n10 x S1-1 @ 4.05 = 40.50\n2 x S1-2 @ 9.99 = 19.98\nSubtotal: 372.57\nDiscount: -37.26\nTax (2.5%): 8.38\nShipping: 0.00\nTotal: 343.69\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 2",
+   "items": [
+    {
+     "sku": "S2-0",
+     "qty": 25,
+     "price": 19.99
+    },
+    {
+     "sku": "S2-1",
+     "qty": 2,
+     "price": 0.1
+    },
+    {
+     "sku": "S2-2",
+     "qty": 10,
+     "price": 0.99
+    },
+    {
+     "sku": "S2-3",
+     "qty": 7,
+     "price": 0.0
+    },
+    {
+     "sku": "S2-4",
+     "qty": 12,
+     "price": 0.05
+    }
+   ],
+   "taxRate": 0.5
+  },
+  "json": {
+   "customer": "Customer 2",
+   "lines": [
+    {
+     "sku": "S2-0",
+     "qty": 25,
+     "unitCents": 1999,
+     "netCents": 49975,
+     "discountCents": 0,
+     "taxCents": 250
+    },
+    {
+     "sku": "S2-1",
+     "qty": 2,
+     "unitCents": 10,
+     "netCents": 20,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S2-2",
+     "qty": 10,
+     "unitCents": 99,
+     "netCents": 990,
+     "discountCents": 0,
+     "taxCents": 5
+    },
+    {
+     "sku": "S2-3",
+     "qty": 7,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S2-4",
+     "qty": 12,
+     "unitCents": 5,
+     "netCents": 60,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 51045,
+   "discountCents": 0,
+   "taxCents": 255,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 51300
+  },
+  "text": "Invoice for Customer 2\n25 x S2-0 @ 19.99 = 499.75\n2 x S2-1 @ 0.10 = 0.20\n10 x S2-2 @ 0.99 = 9.90\n7 x S2-3 @ 0.00 = 0.00\n12 x S2-4 @ 0.05 = 0.60\nSubtotal: 510.45\nTax (0.5%): 2.55\nShipping: 0.00\nTotal: 513.00\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 3",
+   "items": [
+    {
+     "sku": "S3-0",
+     "qty": 60,
+     "price": 25.05
+    },
+    {
+     "sku": "S3-1",
+     "qty": 3,
+     "price": 1.15
+    },
+    {
+     "sku": "S3-2",
+     "qty": 1,
+     "price": 23.33
+    },
+    {
+     "sku": "S3-3",
+     "qty": 3,
+     "price": 53.05
+    }
+   ],
+   "taxRate": 5,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 3",
+   "lines": [
+    {
+     "sku": "S3-0",
+     "qty": 60,
+     "unitCents": 2505,
+     "netCents": 150300,
+     "discountCents": 37575,
+     "taxCents": 5636
+    },
+    {
+     "sku": "S3-1",
+     "qty": 3,
+     "unitCents": 115,
+     "netCents": 345,
+     "discountCents": 86,
+     "taxCents": 13
+    },
+    {
+     "sku": "S3-2",
+     "qty": 1,
+     "unitCents": 2333,
+     "netCents": 2333,
+     "discountCents": 583,
+     "taxCents": 88
+    },
+    {
+     "sku": "S3-3",
+     "qty": 3,
+     "unitCents": 5305,
+     "netCents": 15915,
+     "discountCents": 3979,
+     "taxCents": 597
+    }
+   ],
+   "subtotalCents": 168893,
+   "discountCents": 42223,
+   "taxCents": 6334,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 133004
+  },
+  "text": "Invoice for Customer 3\n60 x S3-0 @ 25.05 = 1503.00\n3 x S3-1 @ 1.15 = 3.45\n1 x S3-2 @ 23.33 = 23.33\n3 x S3-3 @ 53.05 = 159.15\nSubtotal: 1688.93\nDiscount: -422.23\nTax (5%): 63.34\nShipping: 0.00\nTotal: 1330.04\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 4",
+   "items": [
+    {
+     "sku": "S4-0",
+     "qty": 12,
+     "price": 0.1
+    },
+    {
+     "sku": "S4-1",
+     "qty": 7,
+     "price": 0.07
+    }
+   ],
+   "taxRate": 19,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 4",
+   "lines": [
+    {
+     "sku": "S4-0",
+     "qty": 12,
+     "unitCents": 10,
+     "netCents": 120,
+     "discountCents": 0,
+     "taxCents": 23
+    },
+    {
+     "sku": "S4-1",
+     "qty": 7,
+     "unitCents": 7,
+     "netCents": 49,
+     "discountCents": 0,
+     "taxCents": 9
+    }
+   ],
+   "subtotalCents": 169,
+   "discountCents": 0,
+   "taxCents": 32,
+   "shippingCents": 599,
+   "voucherCents": 500,
+   "totalCents": 300
+  },
+  "text": "Invoice for Customer 4\n12 x S4-0 @ 0.10 = 1.20\n7 x S4-1 @ 0.07 = 0.49\nSubtotal: 1.69\nTax (19%): 0.32\nShipping: 5.99\nVoucher: -5.00\nTotal: 3.00\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 5",
+   "items": [
+    {
+     "sku": "S5-0",
+     "qty": 60,
+     "price": 0.15
+    },
+    {
+     "sku": "S5-1",
+     "qty": 5,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 19,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 5",
+   "lines": [
+    {
+     "sku": "S5-0",
+     "qty": 60,
+     "unitCents": 15,
+     "netCents": 900,
+     "discountCents": 0,
+     "taxCents": 171
+    },
+    {
+     "sku": "S5-1",
+     "qty": 5,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 900,
+   "discountCents": 0,
+   "taxCents": 171,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 1071
+  },
+  "text": "Invoice for Customer 5\n60 x S5-0 @ 0.15 = 9.00\n5 x S5-1 @ 0.00 = 0.00\nSubtotal: 9.00\nTax (19%): 1.71\nShipping: 0.00\nTotal: 10.71\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 6",
+   "items": [
+    {
+     "sku": "S6-0",
+     "qty": 1,
+     "price": 0.33
+    },
+    {
+     "sku": "S6-1",
+     "qty": 7,
+     "price": 2.5
+    },
+    {
+     "sku": "S6-2",
+     "qty": 1,
+     "price": 0.1
+    },
+    {
+     "sku": "S6-3",
+     "qty": 2,
+     "price": 0.07
+    }
+   ],
+   "taxRate": 100,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 6",
+   "lines": [
+    {
+     "sku": "S6-0",
+     "qty": 1,
+     "unitCents": 33,
+     "netCents": 33,
+     "discountCents": 8,
+     "taxCents": 25
+    },
+    {
+     "sku": "S6-1",
+     "qty": 7,
+     "unitCents": 250,
+     "netCents": 1750,
+     "discountCents": 438,
+     "taxCents": 1312
+    },
+    {
+     "sku": "S6-2",
+     "qty": 1,
+     "unitCents": 10,
+     "netCents": 10,
+     "discountCents": 3,
+     "taxCents": 7
+    },
+    {
+     "sku": "S6-3",
+     "qty": 2,
+     "unitCents": 7,
+     "netCents": 14,
+     "discountCents": 4,
+     "taxCents": 10
+    }
+   ],
+   "subtotalCents": 1807,
+   "discountCents": 453,
+   "taxCents": 1354,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 3307
+  },
+  "text": "Invoice for Customer 6\n1 x S6-0 @ 0.33 = 0.33\n7 x S6-1 @ 2.50 = 17.50\n1 x S6-2 @ 0.10 = 0.10\n2 x S6-3 @ 0.07 = 0.14\nSubtotal: 18.07\nDiscount: -4.53\nTax (100%): 13.54\nShipping: 5.99\nTotal: 33.07\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 7",
+   "items": [
+    {
+     "sku": "S7-0",
+     "qty": 10,
+     "price": 1.58
+    }
+   ],
+   "taxRate": 7.25,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 7",
+   "lines": [
+    {
+     "sku": "S7-0",
+     "qty": 10,
+     "unitCents": 158,
+     "netCents": 1580,
+     "discountCents": 395,
+     "taxCents": 86
+    }
+   ],
+   "subtotalCents": 1580,
+   "discountCents": 395,
+   "taxCents": 86,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1870
+  },
+  "text": "Invoice for Customer 7\n10 x S7-0 @ 1.58 = 15.80\nSubtotal: 15.80\nDiscount: -3.95\nTax (7.25%): 0.86\nShipping: 5.99\nTotal: 18.70\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 8",
+   "items": [
+    {
+     "sku": "S8-0",
+     "qty": 12,
+     "price": 9.99
+    },
+    {
+     "sku": "S8-1",
+     "qty": 5,
+     "price": 2.5
+    },
+    {
+     "sku": "S8-2",
+     "qty": 7,
+     "price": 9.99
+    },
+    {
+     "sku": "S8-3",
+     "qty": 25,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 0.5,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 8",
+   "lines": [
+    {
+     "sku": "S8-0",
+     "qty": 12,
+     "unitCents": 999,
+     "netCents": 11988,
+     "discountCents": 1199,
+     "taxCents": 54
+    },
+    {
+     "sku": "S8-1",
+     "qty": 5,
+     "unitCents": 250,
+     "netCents": 1250,
+     "discountCents": 125,
+     "taxCents": 6
+    },
+    {
+     "sku": "S8-2",
+     "qty": 7,
+     "unitCents": 999,
+     "netCents": 6993,
+     "discountCents": 699,
+     "taxCents": 31
+    },
+    {
+     "sku": "S8-3",
+     "qty": 25,
+     "unitCents": 10,
+     "netCents": 250,
+     "discountCents": 25,
+     "taxCents": 1
+    }
+   ],
+   "subtotalCents": 20481,
+   "discountCents": 2048,
+   "taxCents": 92,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 18525
+  },
+  "text": "Invoice for Customer 8\n12 x S8-0 @ 9.99 = 119.88\n5 x S8-1 @ 2.50 = 12.50\n7 x S8-2 @ 9.99 = 69.93\n25 x S8-3 @ 0.10 = 2.50\nSubtotal: 204.81\nDiscount: -20.48\nTax (0.5%): 0.92\nShipping: 0.00\nTotal: 185.25\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 9",
+   "items": [
+    {
+     "sku": "S9-0",
+     "qty": 2,
+     "price": 0.1
+    },
+    {
+     "sku": "S9-1",
+     "qty": 1,
+     "price": 0.33
+    },
+    {
+     "sku": "S9-2",
+     "qty": 3,
+     "price": 0.05
+    },
+    {
+     "sku": "S9-3",
+     "qty": 5,
+     "price": 0.15
+    },
+    {
+     "sku": "S9-4",
+     "qty": 2,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 5,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 9",
+   "lines": [
+    {
+     "sku": "S9-0",
+     "qty": 2,
+     "unitCents": 10,
+     "netCents": 20,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S9-1",
+     "qty": 1,
+     "unitCents": 33,
+     "netCents": 33,
+     "discountCents": 0,
+     "taxCents": 2
+    },
+    {
+     "sku": "S9-2",
+     "qty": 3,
+     "unitCents": 5,
+     "netCents": 15,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S9-3",
+     "qty": 5,
+     "unitCents": 15,
+     "netCents": 75,
+     "discountCents": 0,
+     "taxCents": 4
+    },
+    {
+     "sku": "S9-4",
+     "qty": 2,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 143,
+   "discountCents": 0,
+   "taxCents": 8,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 151
+  },
+  "text": "Invoice for Customer 9\n2 x S9-0 @ 0.10 = 0.20\n1 x S9-1 @ 0.33 = 0.33\n3 x S9-2 @ 0.05 = 0.15\n5 x S9-3 @ 0.15 = 0.75\n2 x S9-4 @ 0.00 = 0.00\nSubtotal: 1.43\nTax (5%): 0.08\nShipping: 0.00\nTotal: 1.51\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 10",
+   "items": [
+    {
+     "sku": "S10-0",
+     "qty": 25,
+     "price": 0.05
+    },
+    {
+     "sku": "S10-1",
+     "qty": 60,
+     "price": 2.5
+    },
+    {
+     "sku": "S10-2",
+     "qty": 1,
+     "price": 0.0
+    },
+    {
+     "sku": "S10-3",
+     "qty": 7,
+     "price": 0.15
+    },
+    {
+     "sku": "S10-4",
+     "qty": 3,
+     "price": 0.99
+    }
+   ],
+   "taxRate": 8.5,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 10",
+   "lines": [
+    {
+     "sku": "S10-0",
+     "qty": 25,
+     "unitCents": 5,
+     "netCents": 125,
+     "discountCents": 31,
+     "taxCents": 8
+    },
+    {
+     "sku": "S10-1",
+     "qty": 60,
+     "unitCents": 250,
+     "netCents": 15000,
+     "discountCents": 3750,
+     "taxCents": 956
+    },
+    {
+     "sku": "S10-2",
+     "qty": 1,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S10-3",
+     "qty": 7,
+     "unitCents": 15,
+     "netCents": 105,
+     "discountCents": 26,
+     "taxCents": 7
+    },
+    {
+     "sku": "S10-4",
+     "qty": 3,
+     "unitCents": 99,
+     "netCents": 297,
+     "discountCents": 74,
+     "taxCents": 19
+    }
+   ],
+   "subtotalCents": 15527,
+   "discountCents": 3881,
+   "taxCents": 990,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 12636
+  },
+  "text": "Invoice for Customer 10\n25 x S10-0 @ 0.05 = 1.25\n60 x S10-1 @ 2.50 = 150.00\n1 x S10-2 @ 0.00 = 0.00\n7 x S10-3 @ 0.15 = 1.05\n3 x S10-4 @ 0.99 = 2.97\nSubtotal: 155.27\nDiscount: -38.81\nTax (8.5%): 9.90\nShipping: 0.00\nTotal: 126.36\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 11",
+   "items": [
+    {
+     "sku": "S11-0",
+     "qty": 10,
+     "price": 2.5
+    },
+    {
+     "sku": "S11-1",
+     "qty": 60,
+     "price": 19.99
+    },
+    {
+     "sku": "S11-2",
+     "qty": 12,
+     "price": 0.05
+    }
+   ],
+   "taxRate": 19,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 11",
+   "lines": [
+    {
+     "sku": "S11-0",
+     "qty": 10,
+     "unitCents": 250,
+     "netCents": 2500,
+     "discountCents": 250,
+     "taxCents": 428
+    },
+    {
+     "sku": "S11-1",
+     "qty": 60,
+     "unitCents": 1999,
+     "netCents": 119940,
+     "discountCents": 11994,
+     "taxCents": 20510
+    },
+    {
+     "sku": "S11-2",
+     "qty": 12,
+     "unitCents": 5,
+     "netCents": 60,
+     "discountCents": 6,
+     "taxCents": 10
+    }
+   ],
+   "subtotalCents": 122500,
+   "discountCents": 12250,
+   "taxCents": 20948,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 131198
+  },
+  "text": "Invoice for Customer 11\n10 x S11-0 @ 2.50 = 25.00\n60 x S11-1 @ 19.99 = 1199.40\n12 x S11-2 @ 0.05 = 0.60\nSubtotal: 1225.00\nDiscount: -122.50\nTax (19%): 209.48\nShipping: 0.00\nTotal: 1311.98\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 12",
+   "items": [
+    {
+     "sku": "S12-0",
+     "qty": 3,
+     "price": 25.05
+    }
+   ],
+   "taxRate": 100,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 12",
+   "lines": [
+    {
+     "sku": "S12-0",
+     "qty": 3,
+     "unitCents": 2505,
+     "netCents": 7515,
+     "discountCents": 0,
+     "taxCents": 7515
+    }
+   ],
+   "subtotalCents": 7515,
+   "discountCents": 0,
+   "taxCents": 7515,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 15030
+  },
+  "text": "Invoice for Customer 12\n3 x S12-0 @ 25.05 = 75.15\nSubtotal: 75.15\nTax (100%): 75.15\nShipping: 0.00\nTotal: 150.30\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 13",
+   "items": [
+    {
+     "sku": "S13-0",
+     "qty": 3,
+     "price": 0.0
+    },
+    {
+     "sku": "S13-1",
+     "qty": 25,
+     "price": 0.1
+    },
+    {
+     "sku": "S13-2",
+     "qty": 12,
+     "price": 4.05
+    },
+    {
+     "sku": "S13-3",
+     "qty": 2,
+     "price": 0.05
+    },
+    {
+     "sku": "S13-4",
+     "qty": 5,
+     "price": 1.84
+    }
+   ],
+   "taxRate": 2.5
+  },
+  "json": {
+   "customer": "Customer 13",
+   "lines": [
+    {
+     "sku": "S13-0",
+     "qty": 3,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S13-1",
+     "qty": 25,
+     "unitCents": 10,
+     "netCents": 250,
+     "discountCents": 0,
+     "taxCents": 6
+    },
+    {
+     "sku": "S13-2",
+     "qty": 12,
+     "unitCents": 405,
+     "netCents": 4860,
+     "discountCents": 0,
+     "taxCents": 122
+    },
+    {
+     "sku": "S13-3",
+     "qty": 2,
+     "unitCents": 5,
+     "netCents": 10,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S13-4",
+     "qty": 5,
+     "unitCents": 184,
+     "netCents": 920,
+     "discountCents": 0,
+     "taxCents": 23
+    }
+   ],
+   "subtotalCents": 6040,
+   "discountCents": 0,
+   "taxCents": 151,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 6191
+  },
+  "text": "Invoice for Customer 13\n3 x S13-0 @ 0.00 = 0.00\n25 x S13-1 @ 0.10 = 2.50\n12 x S13-2 @ 4.05 = 48.60\n2 x S13-3 @ 0.05 = 0.10\n5 x S13-4 @ 1.84 = 9.20\nSubtotal: 60.40\nTax (2.5%): 1.51\nShipping: 0.00\nTotal: 61.91\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 14",
+   "items": [
+    {
+     "sku": "S14-0",
+     "qty": 2,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 14",
+   "lines": [
+    {
+     "sku": "S14-0",
+     "qty": 2,
+     "unitCents": 10,
+     "netCents": 20,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 20,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 599,
+   "voucherCents": 500,
+   "totalCents": 119
+  },
+  "text": "Invoice for Customer 14\n2 x S14-0 @ 0.10 = 0.20\nSubtotal: 0.20\nTax (0%): 0.00\nShipping: 5.99\nVoucher: -5.00\nTotal: 1.19\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 15",
+   "items": [
+    {
+     "sku": "S15-0",
+     "qty": 2,
+     "price": 2.5
+    },
+    {
+     "sku": "S15-1",
+     "qty": 1,
+     "price": 0.15
+    },
+    {
+     "sku": "S15-2",
+     "qty": 10,
+     "price": 0.0
+    },
+    {
+     "sku": "S15-3",
+     "qty": 5,
+     "price": 0.05
+    },
+    {
+     "sku": "S15-4",
+     "qty": 2,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 2.5
+  },
+  "json": {
+   "customer": "Customer 15",
+   "lines": [
+    {
+     "sku": "S15-0",
+     "qty": 2,
+     "unitCents": 250,
+     "netCents": 500,
+     "discountCents": 0,
+     "taxCents": 13
+    },
+    {
+     "sku": "S15-1",
+     "qty": 1,
+     "unitCents": 15,
+     "netCents": 15,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S15-2",
+     "qty": 10,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S15-3",
+     "qty": 5,
+     "unitCents": 5,
+     "netCents": 25,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S15-4",
+     "qty": 2,
+     "unitCents": 10,
+     "netCents": 20,
+     "discountCents": 0,
+     "taxCents": 1
+    }
+   ],
+   "subtotalCents": 560,
+   "discountCents": 0,
+   "taxCents": 15,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1174
+  },
+  "text": "Invoice for Customer 15\n2 x S15-0 @ 2.50 = 5.00\n1 x S15-1 @ 0.15 = 0.15\n10 x S15-2 @ 0.00 = 0.00\n5 x S15-3 @ 0.05 = 0.25\n2 x S15-4 @ 0.10 = 0.20\nSubtotal: 5.60\nTax (2.5%): 0.15\nShipping: 5.99\nTotal: 11.74\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 16",
+   "items": [
+    {
+     "sku": "S16-0",
+     "qty": 10,
+     "price": 1.99
+    },
+    {
+     "sku": "S16-1",
+     "qty": 1,
+     "price": 0.07
+    },
+    {
+     "sku": "S16-2",
+     "qty": 12,
+     "price": 0.07
+    },
+    {
+     "sku": "S16-3",
+     "qty": 5,
+     "price": 9.99
+    },
+    {
+     "sku": "S16-4",
+     "qty": 12,
+     "price": 0.05
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 16",
+   "lines": [
+    {
+     "sku": "S16-0",
+     "qty": 10,
+     "unitCents": 199,
+     "netCents": 1990,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S16-1",
+     "qty": 1,
+     "unitCents": 7,
+     "netCents": 7,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S16-2",
+     "qty": 12,
+     "unitCents": 7,
+     "netCents": 84,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S16-3",
+     "qty": 5,
+     "unitCents": 999,
+     "netCents": 4995,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S16-4",
+     "qty": 12,
+     "unitCents": 5,
+     "netCents": 60,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 7136,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 500,
+   "totalCents": 6636
+  },
+  "text": "Invoice for Customer 16\n10 x S16-0 @ 1.99 = 19.90\n1 x S16-1 @ 0.07 = 0.07\n12 x S16-2 @ 0.07 = 0.84\n5 x S16-3 @ 9.99 = 49.95\n12 x S16-4 @ 0.05 = 0.60\nSubtotal: 71.36\nTax (0%): 0.00\nShipping: 0.00\nVoucher: -5.00\nTotal: 66.36\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 17",
+   "items": [
+    {
+     "sku": "S17-0",
+     "qty": 1,
+     "price": 1.99
+    },
+    {
+     "sku": "S17-1",
+     "qty": 1,
+     "price": 19.99
+    },
+    {
+     "sku": "S17-2",
+     "qty": 1,
+     "price": 0.99
+    }
+   ],
+   "taxRate": 100
+  },
+  "json": {
+   "customer": "Customer 17",
+   "lines": [
+    {
+     "sku": "S17-0",
+     "qty": 1,
+     "unitCents": 199,
+     "netCents": 199,
+     "discountCents": 0,
+     "taxCents": 199
+    },
+    {
+     "sku": "S17-1",
+     "qty": 1,
+     "unitCents": 1999,
+     "netCents": 1999,
+     "discountCents": 0,
+     "taxCents": 1999
+    },
+    {
+     "sku": "S17-2",
+     "qty": 1,
+     "unitCents": 99,
+     "netCents": 99,
+     "discountCents": 0,
+     "taxCents": 99
+    }
+   ],
+   "subtotalCents": 2297,
+   "discountCents": 0,
+   "taxCents": 2297,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 5193
+  },
+  "text": "Invoice for Customer 17\n1 x S17-0 @ 1.99 = 1.99\n1 x S17-1 @ 19.99 = 19.99\n1 x S17-2 @ 0.99 = 0.99\nSubtotal: 22.97\nTax (100%): 22.97\nShipping: 5.99\nTotal: 51.93\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 18",
+   "items": [
+    {
+     "sku": "S18-0",
+     "qty": 60,
+     "price": 25.05
+    }
+   ],
+   "taxRate": 8.5,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 18",
+   "lines": [
+    {
+     "sku": "S18-0",
+     "qty": 60,
+     "unitCents": 2505,
+     "netCents": 150300,
+     "discountCents": 15030,
+     "taxCents": 11498
+    }
+   ],
+   "subtotalCents": 150300,
+   "discountCents": 15030,
+   "taxCents": 11498,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 146768
+  },
+  "text": "Invoice for Customer 18\n60 x S18-0 @ 25.05 = 1503.00\nSubtotal: 1503.00\nDiscount: -150.30\nTax (8.5%): 114.98\nShipping: 0.00\nTotal: 1467.68\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 19",
+   "items": [
+    {
+     "sku": "S19-0",
+     "qty": 60,
+     "price": 1.15
+    },
+    {
+     "sku": "S19-1",
+     "qty": 5,
+     "price": 0.07
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 19",
+   "lines": [
+    {
+     "sku": "S19-0",
+     "qty": 60,
+     "unitCents": 115,
+     "netCents": 6900,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S19-1",
+     "qty": 5,
+     "unitCents": 7,
+     "netCents": 35,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 6935,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 6935
+  },
+  "text": "Invoice for Customer 19\n60 x S19-0 @ 1.15 = 69.00\n5 x S19-1 @ 0.07 = 0.35\nSubtotal: 69.35\nTax (0%): 0.00\nShipping: 0.00\nTotal: 69.35\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 20",
+   "items": [
+    {
+     "sku": "S20-0",
+     "qty": 3,
+     "price": 0.33
+    },
+    {
+     "sku": "S20-1",
+     "qty": 7,
+     "price": 25.05
+    },
+    {
+     "sku": "S20-2",
+     "qty": 60,
+     "price": 0.33
+    },
+    {
+     "sku": "S20-3",
+     "qty": 1,
+     "price": 4.05
+    },
+    {
+     "sku": "S20-4",
+     "qty": 7,
+     "price": 0.15
+    }
+   ],
+   "taxRate": 8.25,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 20",
+   "lines": [
+    {
+     "sku": "S20-0",
+     "qty": 3,
+     "unitCents": 33,
+     "netCents": 99,
+     "discountCents": 0,
+     "taxCents": 8
+    },
+    {
+     "sku": "S20-1",
+     "qty": 7,
+     "unitCents": 2505,
+     "netCents": 17535,
+     "discountCents": 0,
+     "taxCents": 1447
+    },
+    {
+     "sku": "S20-2",
+     "qty": 60,
+     "unitCents": 33,
+     "netCents": 1980,
+     "discountCents": 0,
+     "taxCents": 163
+    },
+    {
+     "sku": "S20-3",
+     "qty": 1,
+     "unitCents": 405,
+     "netCents": 405,
+     "discountCents": 0,
+     "taxCents": 33
+    },
+    {
+     "sku": "S20-4",
+     "qty": 7,
+     "unitCents": 15,
+     "netCents": 105,
+     "discountCents": 0,
+     "taxCents": 9
+    }
+   ],
+   "subtotalCents": 20124,
+   "discountCents": 0,
+   "taxCents": 1660,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 21784
+  },
+  "text": "Invoice for Customer 20\n3 x S20-0 @ 0.33 = 0.99\n7 x S20-1 @ 25.05 = 175.35\n60 x S20-2 @ 0.33 = 19.80\n1 x S20-3 @ 4.05 = 4.05\n7 x S20-4 @ 0.15 = 1.05\nSubtotal: 201.24\nTax (8.25%): 16.60\nShipping: 0.00\nTotal: 217.84\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 21",
+   "items": [
+    {
+     "sku": "S21-0",
+     "qty": 25,
+     "price": 49.16
+    },
+    {
+     "sku": "S21-1",
+     "qty": 1,
+     "price": 1.99
+    },
+    {
+     "sku": "S21-2",
+     "qty": 5,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 100,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 21",
+   "lines": [
+    {
+     "sku": "S21-0",
+     "qty": 25,
+     "unitCents": 4916,
+     "netCents": 122900,
+     "discountCents": 0,
+     "taxCents": 122900
+    },
+    {
+     "sku": "S21-1",
+     "qty": 1,
+     "unitCents": 199,
+     "netCents": 199,
+     "discountCents": 0,
+     "taxCents": 199
+    },
+    {
+     "sku": "S21-2",
+     "qty": 5,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 123099,
+   "discountCents": 0,
+   "taxCents": 123099,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 246198
+  },
+  "text": "Invoice for Customer 21\n25 x S21-0 @ 49.16 = 1229.00\n1 x S21-1 @ 1.99 = 1.99\n5 x S21-2 @ 0.00 = 0.00\nSubtotal: 1230.99\nTax (100%): 1230.99\nShipping: 0.00\nTotal: 2461.98\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 22",
+   "items": [
+    {
+     "sku": "S22-0",
+     "qty": 7,
+     "price": 1.15
+    }
+   ],
+   "taxRate": 19
+  },
+  "json": {
+   "customer": "Customer 22",
+   "lines": [
+    {
+     "sku": "S22-0",
+     "qty": 7,
+     "unitCents": 115,
+     "netCents": 805,
+     "discountCents": 0,
+     "taxCents": 153
+    }
+   ],
+   "subtotalCents": 805,
+   "discountCents": 0,
+   "taxCents": 153,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1557
+  },
+  "text": "Invoice for Customer 22\n7 x S22-0 @ 1.15 = 8.05\nSubtotal: 8.05\nTax (19%): 1.53\nShipping: 5.99\nTotal: 15.57\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 23",
+   "items": [
+    {
+     "sku": "S23-0",
+     "qty": 7,
+     "price": 19.99
+    },
+    {
+     "sku": "S23-1",
+     "qty": 25,
+     "price": 1.99
+    },
+    {
+     "sku": "S23-2",
+     "qty": 2,
+     "price": 0.15
+    },
+    {
+     "sku": "S23-3",
+     "qty": 60,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 2.5
+  },
+  "json": {
+   "customer": "Customer 23",
+   "lines": [
+    {
+     "sku": "S23-0",
+     "qty": 7,
+     "unitCents": 1999,
+     "netCents": 13993,
+     "discountCents": 0,
+     "taxCents": 350
+    },
+    {
+     "sku": "S23-1",
+     "qty": 25,
+     "unitCents": 199,
+     "netCents": 4975,
+     "discountCents": 0,
+     "taxCents": 124
+    },
+    {
+     "sku": "S23-2",
+     "qty": 2,
+     "unitCents": 15,
+     "netCents": 30,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S23-3",
+     "qty": 60,
+     "unitCents": 250,
+     "netCents": 15000,
+     "discountCents": 0,
+     "taxCents": 375
+    }
+   ],
+   "subtotalCents": 33998,
+   "discountCents": 0,
+   "taxCents": 850,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 34848
+  },
+  "text": "Invoice for Customer 23\n7 x S23-0 @ 19.99 = 139.93\n25 x S23-1 @ 1.99 = 49.75\n2 x S23-2 @ 0.15 = 0.30\n60 x S23-3 @ 2.50 = 150.00\nSubtotal: 339.98\nTax (2.5%): 8.50\nShipping: 0.00\nTotal: 348.48\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 24",
+   "items": [
+    {
+     "sku": "S24-0",
+     "qty": 7,
+     "price": 0.99
+    },
+    {
+     "sku": "S24-1",
+     "qty": 3,
+     "price": 25.05
+    }
+   ],
+   "taxRate": 7.25,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 24",
+   "lines": [
+    {
+     "sku": "S24-0",
+     "qty": 7,
+     "unitCents": 99,
+     "netCents": 693,
+     "discountCents": 0,
+     "taxCents": 50
+    },
+    {
+     "sku": "S24-1",
+     "qty": 3,
+     "unitCents": 2505,
+     "netCents": 7515,
+     "discountCents": 0,
+     "taxCents": 545
+    }
+   ],
+   "subtotalCents": 8208,
+   "discountCents": 0,
+   "taxCents": 595,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 8803
+  },
+  "text": "Invoice for Customer 24\n7 x S24-0 @ 0.99 = 6.93\n3 x S24-1 @ 25.05 = 75.15\nSubtotal: 82.08\nTax (7.25%): 5.95\nShipping: 0.00\nTotal: 88.03\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 25",
+   "items": [
+    {
+     "sku": "S25-0",
+     "qty": 5,
+     "price": 1.15
+    },
+    {
+     "sku": "S25-1",
+     "qty": 3,
+     "price": 9.99
+    },
+    {
+     "sku": "S25-2",
+     "qty": 1,
+     "price": 0.33
+    },
+    {
+     "sku": "S25-3",
+     "qty": 12,
+     "price": 0.1
+    },
+    {
+     "sku": "S25-4",
+     "qty": 12,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 8.25
+  },
+  "json": {
+   "customer": "Customer 25",
+   "lines": [
+    {
+     "sku": "S25-0",
+     "qty": 5,
+     "unitCents": 115,
+     "netCents": 575,
+     "discountCents": 0,
+     "taxCents": 47
+    },
+    {
+     "sku": "S25-1",
+     "qty": 3,
+     "unitCents": 999,
+     "netCents": 2997,
+     "discountCents": 0,
+     "taxCents": 247
+    },
+    {
+     "sku": "S25-2",
+     "qty": 1,
+     "unitCents": 33,
+     "netCents": 33,
+     "discountCents": 0,
+     "taxCents": 3
+    },
+    {
+     "sku": "S25-3",
+     "qty": 12,
+     "unitCents": 10,
+     "netCents": 120,
+     "discountCents": 0,
+     "taxCents": 10
+    },
+    {
+     "sku": "S25-4",
+     "qty": 12,
+     "unitCents": 999,
+     "netCents": 11988,
+     "discountCents": 0,
+     "taxCents": 989
+    }
+   ],
+   "subtotalCents": 15713,
+   "discountCents": 0,
+   "taxCents": 1296,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 17009
+  },
+  "text": "Invoice for Customer 25\n5 x S25-0 @ 1.15 = 5.75\n3 x S25-1 @ 9.99 = 29.97\n1 x S25-2 @ 0.33 = 0.33\n12 x S25-3 @ 0.10 = 1.20\n12 x S25-4 @ 9.99 = 119.88\nSubtotal: 157.13\nTax (8.25%): 12.96\nShipping: 0.00\nTotal: 170.09\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 26",
+   "items": [
+    {
+     "sku": "S26-0",
+     "qty": 1,
+     "price": 0.05
+    },
+    {
+     "sku": "S26-1",
+     "qty": 3,
+     "price": 4.05
+    },
+    {
+     "sku": "S26-2",
+     "qty": 10,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 12.75,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 26",
+   "lines": [
+    {
+     "sku": "S26-0",
+     "qty": 1,
+     "unitCents": 5,
+     "netCents": 5,
+     "discountCents": 1,
+     "taxCents": 1
+    },
+    {
+     "sku": "S26-1",
+     "qty": 3,
+     "unitCents": 405,
+     "netCents": 1215,
+     "discountCents": 304,
+     "taxCents": 116
+    },
+    {
+     "sku": "S26-2",
+     "qty": 10,
+     "unitCents": 10,
+     "netCents": 100,
+     "discountCents": 25,
+     "taxCents": 10
+    }
+   ],
+   "subtotalCents": 1320,
+   "discountCents": 330,
+   "taxCents": 127,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1716
+  },
+  "text": "Invoice for Customer 26\n1 x S26-0 @ 0.05 = 0.05\n3 x S26-1 @ 4.05 = 12.15\n10 x S26-2 @ 0.10 = 1.00\nSubtotal: 13.20\nDiscount: -3.30\nTax (12.75%): 1.27\nShipping: 5.99\nTotal: 17.16\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 27",
+   "items": [
+    {
+     "sku": "S27-0",
+     "qty": 25,
+     "price": 1.15
+    },
+    {
+     "sku": "S27-1",
+     "qty": 60,
+     "price": 19.99
+    },
+    {
+     "sku": "S27-2",
+     "qty": 60,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 19
+  },
+  "json": {
+   "customer": "Customer 27",
+   "lines": [
+    {
+     "sku": "S27-0",
+     "qty": 25,
+     "unitCents": 115,
+     "netCents": 2875,
+     "discountCents": 0,
+     "taxCents": 546
+    },
+    {
+     "sku": "S27-1",
+     "qty": 60,
+     "unitCents": 1999,
+     "netCents": 119940,
+     "discountCents": 0,
+     "taxCents": 22789
+    },
+    {
+     "sku": "S27-2",
+     "qty": 60,
+     "unitCents": 250,
+     "netCents": 15000,
+     "discountCents": 0,
+     "taxCents": 2850
+    }
+   ],
+   "subtotalCents": 137815,
+   "discountCents": 0,
+   "taxCents": 26185,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 164000
+  },
+  "text": "Invoice for Customer 27\n25 x S27-0 @ 1.15 = 28.75\n60 x S27-1 @ 19.99 = 1199.40\n60 x S27-2 @ 2.50 = 150.00\nSubtotal: 1378.15\nTax (19%): 261.85\nShipping: 0.00\nTotal: 1640.00\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 28",
+   "items": [
+    {
+     "sku": "S28-0",
+     "qty": 25,
+     "price": 1.15
+    },
+    {
+     "sku": "S28-1",
+     "qty": 60,
+     "price": 0.0
+    },
+    {
+     "sku": "S28-2",
+     "qty": 60,
+     "price": 0.15
+    },
+    {
+     "sku": "S28-3",
+     "qty": 60,
+     "price": 67.26
+    },
+    {
+     "sku": "S28-4",
+     "qty": 12,
+     "price": 1.15
+    }
+   ],
+   "taxRate": 7.25,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 28",
+   "lines": [
+    {
+     "sku": "S28-0",
+     "qty": 25,
+     "unitCents": 115,
+     "netCents": 2875,
+     "discountCents": 0,
+     "taxCents": 208
+    },
+    {
+     "sku": "S28-1",
+     "qty": 60,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S28-2",
+     "qty": 60,
+     "unitCents": 15,
+     "netCents": 900,
+     "discountCents": 0,
+     "taxCents": 65
+    },
+    {
+     "sku": "S28-3",
+     "qty": 60,
+     "unitCents": 6726,
+     "netCents": 403560,
+     "discountCents": 0,
+     "taxCents": 29258
+    },
+    {
+     "sku": "S28-4",
+     "qty": 12,
+     "unitCents": 115,
+     "netCents": 1380,
+     "discountCents": 0,
+     "taxCents": 100
+    }
+   ],
+   "subtotalCents": 408715,
+   "discountCents": 0,
+   "taxCents": 29631,
+   "shippingCents": 0,
+   "voucherCents": 500,
+   "totalCents": 437846
+  },
+  "text": "Invoice for Customer 28\n25 x S28-0 @ 1.15 = 28.75\n60 x S28-1 @ 0.00 = 0.00\n60 x S28-2 @ 0.15 = 9.00\n60 x S28-3 @ 67.26 = 4035.60\n12 x S28-4 @ 1.15 = 13.80\nSubtotal: 4087.15\nTax (7.25%): 296.31\nShipping: 0.00\nVoucher: -5.00\nTotal: 4378.46\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 29",
+   "items": [
+    {
+     "sku": "S29-0",
+     "qty": 60,
+     "price": 0.1
+    },
+    {
+     "sku": "S29-1",
+     "qty": 3,
+     "price": 1.15
+    },
+    {
+     "sku": "S29-2",
+     "qty": 2,
+     "price": 1.15
+    }
+   ],
+   "taxRate": 8.25,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 29",
+   "lines": [
+    {
+     "sku": "S29-0",
+     "qty": 60,
+     "unitCents": 10,
+     "netCents": 600,
+     "discountCents": 150,
+     "taxCents": 37
+    },
+    {
+     "sku": "S29-1",
+     "qty": 3,
+     "unitCents": 115,
+     "netCents": 345,
+     "discountCents": 86,
+     "taxCents": 21
+    },
+    {
+     "sku": "S29-2",
+     "qty": 2,
+     "unitCents": 115,
+     "netCents": 230,
+     "discountCents": 58,
+     "taxCents": 14
+    }
+   ],
+   "subtotalCents": 1175,
+   "discountCents": 294,
+   "taxCents": 72,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1552
+  },
+  "text": "Invoice for Customer 29\n60 x S29-0 @ 0.10 = 6.00\n3 x S29-1 @ 1.15 = 3.45\n2 x S29-2 @ 1.15 = 2.30\nSubtotal: 11.75\nDiscount: -2.94\nTax (8.25%): 0.72\nShipping: 5.99\nTotal: 15.52\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 30",
+   "items": [
+    {
+     "sku": "S30-0",
+     "qty": 12,
+     "price": 0.99
+    },
+    {
+     "sku": "S30-1",
+     "qty": 25,
+     "price": 4.05
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 30",
+   "lines": [
+    {
+     "sku": "S30-0",
+     "qty": 12,
+     "unitCents": 99,
+     "netCents": 1188,
+     "discountCents": 119,
+     "taxCents": 0
+    },
+    {
+     "sku": "S30-1",
+     "qty": 25,
+     "unitCents": 405,
+     "netCents": 10125,
+     "discountCents": 1013,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 11313,
+   "discountCents": 1132,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 10181
+  },
+  "text": "Invoice for Customer 30\n12 x S30-0 @ 0.99 = 11.88\n25 x S30-1 @ 4.05 = 101.25\nSubtotal: 113.13\nDiscount: -11.32\nTax (0%): 0.00\nShipping: 0.00\nTotal: 101.81\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 31",
+   "items": [
+    {
+     "sku": "S31-0",
+     "qty": 2,
+     "price": 19.99
+    },
+    {
+     "sku": "S31-1",
+     "qty": 1,
+     "price": 0.05
+    }
+   ],
+   "taxRate": 12.75,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 31",
+   "lines": [
+    {
+     "sku": "S31-0",
+     "qty": 2,
+     "unitCents": 1999,
+     "netCents": 3998,
+     "discountCents": 0,
+     "taxCents": 510
+    },
+    {
+     "sku": "S31-1",
+     "qty": 1,
+     "unitCents": 5,
+     "netCents": 5,
+     "discountCents": 0,
+     "taxCents": 1
+    }
+   ],
+   "subtotalCents": 4003,
+   "discountCents": 0,
+   "taxCents": 511,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 4514
+  },
+  "text": "Invoice for Customer 31\n2 x S31-0 @ 19.99 = 39.98\n1 x S31-1 @ 0.05 = 0.05\nSubtotal: 40.03\nTax (12.75%): 5.11\nShipping: 0.00\nTotal: 45.14\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 32",
+   "items": [
+    {
+     "sku": "S32-0",
+     "qty": 12,
+     "price": 2.5
+    },
+    {
+     "sku": "S32-1",
+     "qty": 5,
+     "price": 0.1
+    },
+    {
+     "sku": "S32-2",
+     "qty": 1,
+     "price": 19.99
+    },
+    {
+     "sku": "S32-3",
+     "qty": 2,
+     "price": 0.07
+    },
+    {
+     "sku": "S32-4",
+     "qty": 10,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 0.5
+  },
+  "json": {
+   "customer": "Customer 32",
+   "lines": [
+    {
+     "sku": "S32-0",
+     "qty": 12,
+     "unitCents": 250,
+     "netCents": 3000,
+     "discountCents": 0,
+     "taxCents": 15
+    },
+    {
+     "sku": "S32-1",
+     "qty": 5,
+     "unitCents": 10,
+     "netCents": 50,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S32-2",
+     "qty": 1,
+     "unitCents": 1999,
+     "netCents": 1999,
+     "discountCents": 0,
+     "taxCents": 10
+    },
+    {
+     "sku": "S32-3",
+     "qty": 2,
+     "unitCents": 7,
+     "netCents": 14,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S32-4",
+     "qty": 10,
+     "unitCents": 999,
+     "netCents": 9990,
+     "discountCents": 0,
+     "taxCents": 50
+    }
+   ],
+   "subtotalCents": 15053,
+   "discountCents": 0,
+   "taxCents": 75,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 15128
+  },
+  "text": "Invoice for Customer 32\n12 x S32-0 @ 2.50 = 30.00\n5 x S32-1 @ 0.10 = 0.50\n1 x S32-2 @ 19.99 = 19.99\n2 x S32-3 @ 0.07 = 0.14\n10 x S32-4 @ 9.99 = 99.90\nSubtotal: 150.53\nTax (0.5%): 0.75\nShipping: 0.00\nTotal: 151.28\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 33",
+   "items": [
+    {
+     "sku": "S33-0",
+     "qty": 12,
+     "price": 0.33
+    },
+    {
+     "sku": "S33-1",
+     "qty": 1,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 8.5,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 33",
+   "lines": [
+    {
+     "sku": "S33-0",
+     "qty": 12,
+     "unitCents": 33,
+     "netCents": 396,
+     "discountCents": 99,
+     "taxCents": 25
+    },
+    {
+     "sku": "S33-1",
+     "qty": 1,
+     "unitCents": 999,
+     "netCents": 999,
+     "discountCents": 250,
+     "taxCents": 64
+    }
+   ],
+   "subtotalCents": 1395,
+   "discountCents": 349,
+   "taxCents": 89,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1734
+  },
+  "text": "Invoice for Customer 33\n12 x S33-0 @ 0.33 = 3.96\n1 x S33-1 @ 9.99 = 9.99\nSubtotal: 13.95\nDiscount: -3.49\nTax (8.5%): 0.89\nShipping: 5.99\nTotal: 17.34\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 34",
+   "items": [
+    {
+     "sku": "S34-0",
+     "qty": 1,
+     "price": 4.05
+    },
+    {
+     "sku": "S34-1",
+     "qty": 10,
+     "price": 0.05
+    }
+   ],
+   "taxRate": 19,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 34",
+   "lines": [
+    {
+     "sku": "S34-0",
+     "qty": 1,
+     "unitCents": 405,
+     "netCents": 405,
+     "discountCents": 0,
+     "taxCents": 77
+    },
+    {
+     "sku": "S34-1",
+     "qty": 10,
+     "unitCents": 5,
+     "netCents": 50,
+     "discountCents": 0,
+     "taxCents": 10
+    }
+   ],
+   "subtotalCents": 455,
+   "discountCents": 0,
+   "taxCents": 87,
+   "shippingCents": 599,
+   "voucherCents": 500,
+   "totalCents": 641
+  },
+  "text": "Invoice for Customer 34\n1 x S34-0 @ 4.05 = 4.05\n10 x S34-1 @ 0.05 = 0.50\nSubtotal: 4.55\nTax (19%): 0.87\nShipping: 5.99\nVoucher: -5.00\nTotal: 6.41\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 35",
+   "items": [
+    {
+     "sku": "S35-0",
+     "qty": 7,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 8.25
+  },
+  "json": {
+   "customer": "Customer 35",
+   "lines": [
+    {
+     "sku": "S35-0",
+     "qty": 7,
+     "unitCents": 999,
+     "netCents": 6993,
+     "discountCents": 0,
+     "taxCents": 577
+    }
+   ],
+   "subtotalCents": 6993,
+   "discountCents": 0,
+   "taxCents": 577,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 7570
+  },
+  "text": "Invoice for Customer 35\n7 x S35-0 @ 9.99 = 69.93\nSubtotal: 69.93\nTax (8.25%): 5.77\nShipping: 0.00\nTotal: 75.70\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 36",
+   "items": [
+    {
+     "sku": "S36-0",
+     "qty": 1,
+     "price": 0.0
+    },
+    {
+     "sku": "S36-1",
+     "qty": 1,
+     "price": 1.15
+    },
+    {
+     "sku": "S36-2",
+     "qty": 1,
+     "price": 11.46
+    },
+    {
+     "sku": "S36-3",
+     "qty": 2,
+     "price": 0.0
+    },
+    {
+     "sku": "S36-4",
+     "qty": 25,
+     "price": 1.15
+    }
+   ],
+   "taxRate": 2.5,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 36",
+   "lines": [
+    {
+     "sku": "S36-0",
+     "qty": 1,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S36-1",
+     "qty": 1,
+     "unitCents": 115,
+     "netCents": 115,
+     "discountCents": 29,
+     "taxCents": 2
+    },
+    {
+     "sku": "S36-2",
+     "qty": 1,
+     "unitCents": 1146,
+     "netCents": 1146,
+     "discountCents": 287,
+     "taxCents": 21
+    },
+    {
+     "sku": "S36-3",
+     "qty": 2,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S36-4",
+     "qty": 25,
+     "unitCents": 115,
+     "netCents": 2875,
+     "discountCents": 719,
+     "taxCents": 54
+    }
+   ],
+   "subtotalCents": 4136,
+   "discountCents": 1035,
+   "taxCents": 77,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 3777
+  },
+  "text": "Invoice for Customer 36\n1 x S36-0 @ 0.00 = 0.00\n1 x S36-1 @ 1.15 = 1.15\n1 x S36-2 @ 11.46 = 11.46\n2 x S36-3 @ 0.00 = 0.00\n25 x S36-4 @ 1.15 = 28.75\nSubtotal: 41.36\nDiscount: -10.35\nTax (2.5%): 0.77\nShipping: 5.99\nTotal: 37.77\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 37",
+   "items": [
+    {
+     "sku": "S37-0",
+     "qty": 25,
+     "price": 19.99
+    },
+    {
+     "sku": "S37-1",
+     "qty": 12,
+     "price": 19.99
+    },
+    {
+     "sku": "S37-2",
+     "qty": 5,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 8.5
+  },
+  "json": {
+   "customer": "Customer 37",
+   "lines": [
+    {
+     "sku": "S37-0",
+     "qty": 25,
+     "unitCents": 1999,
+     "netCents": 49975,
+     "discountCents": 0,
+     "taxCents": 4248
+    },
+    {
+     "sku": "S37-1",
+     "qty": 12,
+     "unitCents": 1999,
+     "netCents": 23988,
+     "discountCents": 0,
+     "taxCents": 2039
+    },
+    {
+     "sku": "S37-2",
+     "qty": 5,
+     "unitCents": 10,
+     "netCents": 50,
+     "discountCents": 0,
+     "taxCents": 4
+    }
+   ],
+   "subtotalCents": 74013,
+   "discountCents": 0,
+   "taxCents": 6291,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 80304
+  },
+  "text": "Invoice for Customer 37\n25 x S37-0 @ 19.99 = 499.75\n12 x S37-1 @ 19.99 = 239.88\n5 x S37-2 @ 0.10 = 0.50\nSubtotal: 740.13\nTax (8.5%): 62.91\nShipping: 0.00\nTotal: 803.04\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 38",
+   "items": [
+    {
+     "sku": "S38-0",
+     "qty": 10,
+     "price": 67.37
+    },
+    {
+     "sku": "S38-1",
+     "qty": 2,
+     "price": 9.99
+    },
+    {
+     "sku": "S38-2",
+     "qty": 1,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 2.5,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 38",
+   "lines": [
+    {
+     "sku": "S38-0",
+     "qty": 10,
+     "unitCents": 6737,
+     "netCents": 67370,
+     "discountCents": 0,
+     "taxCents": 1684
+    },
+    {
+     "sku": "S38-1",
+     "qty": 2,
+     "unitCents": 999,
+     "netCents": 1998,
+     "discountCents": 0,
+     "taxCents": 50
+    },
+    {
+     "sku": "S38-2",
+     "qty": 1,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 69368,
+   "discountCents": 0,
+   "taxCents": 1734,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 71102
+  },
+  "text": "Invoice for Customer 38\n10 x S38-0 @ 67.37 = 673.70\n2 x S38-1 @ 9.99 = 19.98\n1 x S38-2 @ 0.00 = 0.00\nSubtotal: 693.68\nTax (2.5%): 17.34\nShipping: 0.00\nTotal: 711.02\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 39",
+   "items": [
+    {
+     "sku": "S39-0",
+     "qty": 25,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 12.75,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 39",
+   "lines": [
+    {
+     "sku": "S39-0",
+     "qty": 25,
+     "unitCents": 250,
+     "netCents": 6250,
+     "discountCents": 0,
+     "taxCents": 797
+    }
+   ],
+   "subtotalCents": 6250,
+   "discountCents": 0,
+   "taxCents": 797,
+   "shippingCents": 0,
+   "voucherCents": 500,
+   "totalCents": 6547
+  },
+  "text": "Invoice for Customer 39\n25 x S39-0 @ 2.50 = 62.50\nSubtotal: 62.50\nTax (12.75%): 7.97\nShipping: 0.00\nVoucher: -5.00\nTotal: 65.47\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 40",
+   "items": [
+    {
+     "sku": "S40-0",
+     "qty": 1,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 0.5,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 40",
+   "lines": [
+    {
+     "sku": "S40-0",
+     "qty": 1,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 0,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 599,
+   "voucherCents": 500,
+   "totalCents": 99
+  },
+  "text": "Invoice for Customer 40\n1 x S40-0 @ 0.00 = 0.00\nSubtotal: 0.00\nTax (0.5%): 0.00\nShipping: 5.99\nVoucher: -5.00\nTotal: 0.99\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 41",
+   "items": [
+    {
+     "sku": "S41-0",
+     "qty": 1,
+     "price": 25.05
+    },
+    {
+     "sku": "S41-1",
+     "qty": 7,
+     "price": 4.05
+    },
+    {
+     "sku": "S41-2",
+     "qty": 10,
+     "price": 1.15
+    },
+    {
+     "sku": "S41-3",
+     "qty": 1,
+     "price": 19.99
+    },
+    {
+     "sku": "S41-4",
+     "qty": 1,
+     "price": 0.07
+    }
+   ],
+   "taxRate": 19,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 41",
+   "lines": [
+    {
+     "sku": "S41-0",
+     "qty": 1,
+     "unitCents": 2505,
+     "netCents": 2505,
+     "discountCents": 0,
+     "taxCents": 476
+    },
+    {
+     "sku": "S41-1",
+     "qty": 7,
+     "unitCents": 405,
+     "netCents": 2835,
+     "discountCents": 0,
+     "taxCents": 539
+    },
+    {
+     "sku": "S41-2",
+     "qty": 10,
+     "unitCents": 115,
+     "netCents": 1150,
+     "discountCents": 0,
+     "taxCents": 219
+    },
+    {
+     "sku": "S41-3",
+     "qty": 1,
+     "unitCents": 1999,
+     "netCents": 1999,
+     "discountCents": 0,
+     "taxCents": 380
+    },
+    {
+     "sku": "S41-4",
+     "qty": 1,
+     "unitCents": 7,
+     "netCents": 7,
+     "discountCents": 0,
+     "taxCents": 1
+    }
+   ],
+   "subtotalCents": 8496,
+   "discountCents": 0,
+   "taxCents": 1615,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 10111
+  },
+  "text": "Invoice for Customer 41\n1 x S41-0 @ 25.05 = 25.05\n7 x S41-1 @ 4.05 = 28.35\n10 x S41-2 @ 1.15 = 11.50\n1 x S41-3 @ 19.99 = 19.99\n1 x S41-4 @ 0.07 = 0.07\nSubtotal: 84.96\nTax (19%): 16.15\nShipping: 0.00\nTotal: 101.11\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 42",
+   "items": [
+    {
+     "sku": "S42-0",
+     "qty": 3,
+     "price": 9.99
+    },
+    {
+     "sku": "S42-1",
+     "qty": 7,
+     "price": 0.99
+    },
+    {
+     "sku": "S42-2",
+     "qty": 25,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 100,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 42",
+   "lines": [
+    {
+     "sku": "S42-0",
+     "qty": 3,
+     "unitCents": 999,
+     "netCents": 2997,
+     "discountCents": 0,
+     "taxCents": 2997
+    },
+    {
+     "sku": "S42-1",
+     "qty": 7,
+     "unitCents": 99,
+     "netCents": 693,
+     "discountCents": 0,
+     "taxCents": 693
+    },
+    {
+     "sku": "S42-2",
+     "qty": 25,
+     "unitCents": 250,
+     "netCents": 6250,
+     "discountCents": 0,
+     "taxCents": 6250
+    }
+   ],
+   "subtotalCents": 9940,
+   "discountCents": 0,
+   "taxCents": 9940,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 19880
+  },
+  "text": "Invoice for Customer 42\n3 x S42-0 @ 9.99 = 29.97\n7 x S42-1 @ 0.99 = 6.93\n25 x S42-2 @ 2.50 = 62.50\nSubtotal: 99.40\nTax (100%): 99.40\nShipping: 0.00\nTotal: 198.80\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 43",
+   "items": [
+    {
+     "sku": "S43-0",
+     "qty": 25,
+     "price": 1.15
+    }
+   ],
+   "taxRate": 8.5,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 43",
+   "lines": [
+    {
+     "sku": "S43-0",
+     "qty": 25,
+     "unitCents": 115,
+     "netCents": 2875,
+     "discountCents": 719,
+     "taxCents": 183
+    }
+   ],
+   "subtotalCents": 2875,
+   "discountCents": 719,
+   "taxCents": 183,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 2938
+  },
+  "text": "Invoice for Customer 43\n25 x S43-0 @ 1.15 = 28.75\nSubtotal: 28.75\nDiscount: -7.19\nTax (8.5%): 1.83\nShipping: 5.99\nTotal: 29.38\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 44",
+   "items": [
+    {
+     "sku": "S44-0",
+     "qty": 7,
+     "price": 0.99
+    },
+    {
+     "sku": "S44-1",
+     "qty": 1,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 8.25,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 44",
+   "lines": [
+    {
+     "sku": "S44-0",
+     "qty": 7,
+     "unitCents": 99,
+     "netCents": 693,
+     "discountCents": 0,
+     "taxCents": 57
+    },
+    {
+     "sku": "S44-1",
+     "qty": 1,
+     "unitCents": 999,
+     "netCents": 999,
+     "discountCents": 0,
+     "taxCents": 82
+    }
+   ],
+   "subtotalCents": 1692,
+   "discountCents": 0,
+   "taxCents": 139,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 1831
+  },
+  "text": "Invoice for Customer 44\n7 x S44-0 @ 0.99 = 6.93\n1 x S44-1 @ 9.99 = 9.99\nSubtotal: 16.92\nTax (8.25%): 1.39\nShipping: 0.00\nTotal: 18.31\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 45",
+   "items": [
+    {
+     "sku": "S45-0",
+     "qty": 25,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 5
+  },
+  "json": {
+   "customer": "Customer 45",
+   "lines": [
+    {
+     "sku": "S45-0",
+     "qty": 25,
+     "unitCents": 250,
+     "netCents": 6250,
+     "discountCents": 0,
+     "taxCents": 313
+    }
+   ],
+   "subtotalCents": 6250,
+   "discountCents": 0,
+   "taxCents": 313,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 6563
+  },
+  "text": "Invoice for Customer 45\n25 x S45-0 @ 2.50 = 62.50\nSubtotal: 62.50\nTax (5%): 3.13\nShipping: 0.00\nTotal: 65.63\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 46",
+   "items": [
+    {
+     "sku": "S46-0",
+     "qty": 2,
+     "price": 1.99
+    },
+    {
+     "sku": "S46-1",
+     "qty": 2,
+     "price": 1.15
+    },
+    {
+     "sku": "S46-2",
+     "qty": 1,
+     "price": 0.1
+    },
+    {
+     "sku": "S46-3",
+     "qty": 10,
+     "price": 1.99
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 46",
+   "lines": [
+    {
+     "sku": "S46-0",
+     "qty": 2,
+     "unitCents": 199,
+     "netCents": 398,
+     "discountCents": 100,
+     "taxCents": 0
+    },
+    {
+     "sku": "S46-1",
+     "qty": 2,
+     "unitCents": 115,
+     "netCents": 230,
+     "discountCents": 58,
+     "taxCents": 0
+    },
+    {
+     "sku": "S46-2",
+     "qty": 1,
+     "unitCents": 10,
+     "netCents": 10,
+     "discountCents": 3,
+     "taxCents": 0
+    },
+    {
+     "sku": "S46-3",
+     "qty": 10,
+     "unitCents": 199,
+     "netCents": 1990,
+     "discountCents": 498,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 2628,
+   "discountCents": 659,
+   "taxCents": 0,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 2568
+  },
+  "text": "Invoice for Customer 46\n2 x S46-0 @ 1.99 = 3.98\n2 x S46-1 @ 1.15 = 2.30\n1 x S46-2 @ 0.10 = 0.10\n10 x S46-3 @ 1.99 = 19.90\nSubtotal: 26.28\nDiscount: -6.59\nTax (0%): 0.00\nShipping: 5.99\nTotal: 25.68\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 47",
+   "items": [
+    {
+     "sku": "S47-0",
+     "qty": 10,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 8.25,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 47",
+   "lines": [
+    {
+     "sku": "S47-0",
+     "qty": 10,
+     "unitCents": 999,
+     "netCents": 9990,
+     "discountCents": 0,
+     "taxCents": 824
+    }
+   ],
+   "subtotalCents": 9990,
+   "discountCents": 0,
+   "taxCents": 824,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 10814
+  },
+  "text": "Invoice for Customer 47\n10 x S47-0 @ 9.99 = 99.90\nSubtotal: 99.90\nTax (8.25%): 8.24\nShipping: 0.00\nTotal: 108.14\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 48",
+   "items": [
+    {
+     "sku": "S48-0",
+     "qty": 60,
+     "price": 0.33
+    },
+    {
+     "sku": "S48-1",
+     "qty": 3,
+     "price": 2.5
+    },
+    {
+     "sku": "S48-2",
+     "qty": 60,
+     "price": 1.99
+    },
+    {
+     "sku": "S48-3",
+     "qty": 1,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 8.25,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 48",
+   "lines": [
+    {
+     "sku": "S48-0",
+     "qty": 60,
+     "unitCents": 33,
+     "netCents": 1980,
+     "discountCents": 0,
+     "taxCents": 163
+    },
+    {
+     "sku": "S48-1",
+     "qty": 3,
+     "unitCents": 250,
+     "netCents": 750,
+     "discountCents": 0,
+     "taxCents": 62
+    },
+    {
+     "sku": "S48-2",
+     "qty": 60,
+     "unitCents": 199,
+     "netCents": 11940,
+     "discountCents": 0,
+     "taxCents": 985
+    },
+    {
+     "sku": "S48-3",
+     "qty": 1,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 14670,
+   "discountCents": 0,
+   "taxCents": 1210,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 15880
+  },
+  "text": "Invoice for Customer 48\n60 x S48-0 @ 0.33 = 19.80\n3 x S48-1 @ 2.50 = 7.50\n60 x S48-2 @ 1.99 = 119.40\n1 x S48-3 @ 0.00 = 0.00\nSubtotal: 146.70\nTax (8.25%): 12.10\nShipping: 0.00\nTotal: 158.80\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 49",
+   "items": [
+    {
+     "sku": "S49-0",
+     "qty": 3,
+     "price": 25.05
+    },
+    {
+     "sku": "S49-1",
+     "qty": 10,
+     "price": 0.15
+    },
+    {
+     "sku": "S49-2",
+     "qty": 60,
+     "price": 0.15
+    },
+    {
+     "sku": "S49-3",
+     "qty": 1,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 5,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 49",
+   "lines": [
+    {
+     "sku": "S49-0",
+     "qty": 3,
+     "unitCents": 2505,
+     "netCents": 7515,
+     "discountCents": 0,
+     "taxCents": 376
+    },
+    {
+     "sku": "S49-1",
+     "qty": 10,
+     "unitCents": 15,
+     "netCents": 150,
+     "discountCents": 0,
+     "taxCents": 8
+    },
+    {
+     "sku": "S49-2",
+     "qty": 60,
+     "unitCents": 15,
+     "netCents": 900,
+     "discountCents": 0,
+     "taxCents": 45
+    },
+    {
+     "sku": "S49-3",
+     "qty": 1,
+     "unitCents": 999,
+     "netCents": 999,
+     "discountCents": 0,
+     "taxCents": 50
+    }
+   ],
+   "subtotalCents": 9564,
+   "discountCents": 0,
+   "taxCents": 479,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 10043
+  },
+  "text": "Invoice for Customer 49\n3 x S49-0 @ 25.05 = 75.15\n10 x S49-1 @ 0.15 = 1.50\n60 x S49-2 @ 0.15 = 9.00\n1 x S49-3 @ 9.99 = 9.99\nSubtotal: 95.64\nTax (5%): 4.79\nShipping: 0.00\nTotal: 100.43\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 50",
+   "items": [
+    {
+     "sku": "S50-0",
+     "qty": 1,
+     "price": 0.05
+    },
+    {
+     "sku": "S50-1",
+     "qty": 3,
+     "price": 1.99
+    },
+    {
+     "sku": "S50-2",
+     "qty": 60,
+     "price": 45.17
+    },
+    {
+     "sku": "S50-3",
+     "qty": 7,
+     "price": 0.99
+    },
+    {
+     "sku": "S50-4",
+     "qty": 1,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 8.5
+  },
+  "json": {
+   "customer": "Customer 50",
+   "lines": [
+    {
+     "sku": "S50-0",
+     "qty": 1,
+     "unitCents": 5,
+     "netCents": 5,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S50-1",
+     "qty": 3,
+     "unitCents": 199,
+     "netCents": 597,
+     "discountCents": 0,
+     "taxCents": 51
+    },
+    {
+     "sku": "S50-2",
+     "qty": 60,
+     "unitCents": 4517,
+     "netCents": 271020,
+     "discountCents": 0,
+     "taxCents": 23037
+    },
+    {
+     "sku": "S50-3",
+     "qty": 7,
+     "unitCents": 99,
+     "netCents": 693,
+     "discountCents": 0,
+     "taxCents": 59
+    },
+    {
+     "sku": "S50-4",
+     "qty": 1,
+     "unitCents": 999,
+     "netCents": 999,
+     "discountCents": 0,
+     "taxCents": 85
+    }
+   ],
+   "subtotalCents": 273314,
+   "discountCents": 0,
+   "taxCents": 23232,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 296546
+  },
+  "text": "Invoice for Customer 50\n1 x S50-0 @ 0.05 = 0.05\n3 x S50-1 @ 1.99 = 5.97\n60 x S50-2 @ 45.17 = 2710.20\n7 x S50-3 @ 0.99 = 6.93\n1 x S50-4 @ 9.99 = 9.99\nSubtotal: 2733.14\nTax (8.5%): 232.32\nShipping: 0.00\nTotal: 2965.46\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 51",
+   "items": [
+    {
+     "sku": "S51-0",
+     "qty": 12,
+     "price": 0.0
+    },
+    {
+     "sku": "S51-1",
+     "qty": 2,
+     "price": 0.05
+    },
+    {
+     "sku": "S51-2",
+     "qty": 1,
+     "price": 0.0
+    },
+    {
+     "sku": "S51-3",
+     "qty": 3,
+     "price": 0.99
+    }
+   ],
+   "taxRate": 8.5
+  },
+  "json": {
+   "customer": "Customer 51",
+   "lines": [
+    {
+     "sku": "S51-0",
+     "qty": 12,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S51-1",
+     "qty": 2,
+     "unitCents": 5,
+     "netCents": 10,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S51-2",
+     "qty": 1,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S51-3",
+     "qty": 3,
+     "unitCents": 99,
+     "netCents": 297,
+     "discountCents": 0,
+     "taxCents": 25
+    }
+   ],
+   "subtotalCents": 307,
+   "discountCents": 0,
+   "taxCents": 26,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 932
+  },
+  "text": "Invoice for Customer 51\n12 x S51-0 @ 0.00 = 0.00\n2 x S51-1 @ 0.05 = 0.10\n1 x S51-2 @ 0.00 = 0.00\n3 x S51-3 @ 0.99 = 2.97\nSubtotal: 3.07\nTax (8.5%): 0.26\nShipping: 5.99\nTotal: 9.32\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 52",
+   "items": [
+    {
+     "sku": "S52-0",
+     "qty": 12,
+     "price": 0.1
+    },
+    {
+     "sku": "S52-1",
+     "qty": 7,
+     "price": 19.99
+    },
+    {
+     "sku": "S52-2",
+     "qty": 1,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 0
+  },
+  "json": {
+   "customer": "Customer 52",
+   "lines": [
+    {
+     "sku": "S52-0",
+     "qty": 12,
+     "unitCents": 10,
+     "netCents": 120,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S52-1",
+     "qty": 7,
+     "unitCents": 1999,
+     "netCents": 13993,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S52-2",
+     "qty": 1,
+     "unitCents": 250,
+     "netCents": 250,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 14363,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 14363
+  },
+  "text": "Invoice for Customer 52\n12 x S52-0 @ 0.10 = 1.20\n7 x S52-1 @ 19.99 = 139.93\n1 x S52-2 @ 2.50 = 2.50\nSubtotal: 143.63\nTax (0%): 0.00\nShipping: 0.00\nTotal: 143.63\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 53",
+   "items": [
+    {
+     "sku": "S53-0",
+     "qty": 2,
+     "price": 0.07
+    },
+    {
+     "sku": "S53-1",
+     "qty": 3,
+     "price": 0.0
+    },
+    {
+     "sku": "S53-2",
+     "qty": 10,
+     "price": 0.0
+    }
+   ],
+   "taxRate": 8.25
+  },
+  "json": {
+   "customer": "Customer 53",
+   "lines": [
+    {
+     "sku": "S53-0",
+     "qty": 2,
+     "unitCents": 7,
+     "netCents": 14,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S53-1",
+     "qty": 3,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S53-2",
+     "qty": 10,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 14,
+   "discountCents": 0,
+   "taxCents": 1,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 614
+  },
+  "text": "Invoice for Customer 53\n2 x S53-0 @ 0.07 = 0.14\n3 x S53-1 @ 0.00 = 0.00\n10 x S53-2 @ 0.00 = 0.00\nSubtotal: 0.14\nTax (8.25%): 0.01\nShipping: 5.99\nTotal: 6.14\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 54",
+   "items": [
+    {
+     "sku": "S54-0",
+     "qty": 1,
+     "price": 0.07
+    },
+    {
+     "sku": "S54-1",
+     "qty": 1,
+     "price": 0.1
+    },
+    {
+     "sku": "S54-2",
+     "qty": 5,
+     "price": 1.15
+    },
+    {
+     "sku": "S54-3",
+     "qty": 25,
+     "price": 119.97
+    }
+   ],
+   "taxRate": 5,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 54",
+   "lines": [
+    {
+     "sku": "S54-0",
+     "qty": 1,
+     "unitCents": 7,
+     "netCents": 7,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S54-1",
+     "qty": 1,
+     "unitCents": 10,
+     "netCents": 10,
+     "discountCents": 0,
+     "taxCents": 1
+    },
+    {
+     "sku": "S54-2",
+     "qty": 5,
+     "unitCents": 115,
+     "netCents": 575,
+     "discountCents": 0,
+     "taxCents": 29
+    },
+    {
+     "sku": "S54-3",
+     "qty": 25,
+     "unitCents": 11997,
+     "netCents": 299925,
+     "discountCents": 0,
+     "taxCents": 14996
+    }
+   ],
+   "subtotalCents": 300517,
+   "discountCents": 0,
+   "taxCents": 15026,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 315543
+  },
+  "text": "Invoice for Customer 54\n1 x S54-0 @ 0.07 = 0.07\n1 x S54-1 @ 0.10 = 0.10\n5 x S54-2 @ 1.15 = 5.75\n25 x S54-3 @ 119.97 = 2999.25\nSubtotal: 3005.17\nTax (5%): 150.26\nShipping: 0.00\nTotal: 3155.43\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 55",
+   "items": [
+    {
+     "sku": "S55-0",
+     "qty": 7,
+     "price": 9.99
+    },
+    {
+     "sku": "S55-1",
+     "qty": 7,
+     "price": 9.99
+    },
+    {
+     "sku": "S55-2",
+     "qty": 1,
+     "price": 2.5
+    },
+    {
+     "sku": "S55-3",
+     "qty": 60,
+     "price": 0.15
+    }
+   ],
+   "taxRate": 100
+  },
+  "json": {
+   "customer": "Customer 55",
+   "lines": [
+    {
+     "sku": "S55-0",
+     "qty": 7,
+     "unitCents": 999,
+     "netCents": 6993,
+     "discountCents": 0,
+     "taxCents": 6993
+    },
+    {
+     "sku": "S55-1",
+     "qty": 7,
+     "unitCents": 999,
+     "netCents": 6993,
+     "discountCents": 0,
+     "taxCents": 6993
+    },
+    {
+     "sku": "S55-2",
+     "qty": 1,
+     "unitCents": 250,
+     "netCents": 250,
+     "discountCents": 0,
+     "taxCents": 250
+    },
+    {
+     "sku": "S55-3",
+     "qty": 60,
+     "unitCents": 15,
+     "netCents": 900,
+     "discountCents": 0,
+     "taxCents": 900
+    }
+   ],
+   "subtotalCents": 15136,
+   "discountCents": 0,
+   "taxCents": 15136,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 30272
+  },
+  "text": "Invoice for Customer 55\n7 x S55-0 @ 9.99 = 69.93\n7 x S55-1 @ 9.99 = 69.93\n1 x S55-2 @ 2.50 = 2.50\n60 x S55-3 @ 0.15 = 9.00\nSubtotal: 151.36\nTax (100%): 151.36\nShipping: 0.00\nTotal: 302.72\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 56",
+   "items": [
+    {
+     "sku": "S56-0",
+     "qty": 60,
+     "price": 0.0
+    },
+    {
+     "sku": "S56-1",
+     "qty": 3,
+     "price": 0.15
+    },
+    {
+     "sku": "S56-2",
+     "qty": 25,
+     "price": 25.05
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "SAVE25"
+  },
+  "json": {
+   "customer": "Customer 56",
+   "lines": [
+    {
+     "sku": "S56-0",
+     "qty": 60,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S56-1",
+     "qty": 3,
+     "unitCents": 15,
+     "netCents": 45,
+     "discountCents": 11,
+     "taxCents": 0
+    },
+    {
+     "sku": "S56-2",
+     "qty": 25,
+     "unitCents": 2505,
+     "netCents": 62625,
+     "discountCents": 15656,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 62670,
+   "discountCents": 15667,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 47003
+  },
+  "text": "Invoice for Customer 56\n60 x S56-0 @ 0.00 = 0.00\n3 x S56-1 @ 0.15 = 0.45\n25 x S56-2 @ 25.05 = 626.25\nSubtotal: 626.70\nDiscount: -156.67\nTax (0%): 0.00\nShipping: 0.00\nTotal: 470.03\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 57",
+   "items": [
+    {
+     "sku": "S57-0",
+     "qty": 3,
+     "price": 9.99
+    },
+    {
+     "sku": "S57-1",
+     "qty": 7,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 5
+  },
+  "json": {
+   "customer": "Customer 57",
+   "lines": [
+    {
+     "sku": "S57-0",
+     "qty": 3,
+     "unitCents": 999,
+     "netCents": 2997,
+     "discountCents": 0,
+     "taxCents": 150
+    },
+    {
+     "sku": "S57-1",
+     "qty": 7,
+     "unitCents": 999,
+     "netCents": 6993,
+     "discountCents": 0,
+     "taxCents": 350
+    }
+   ],
+   "subtotalCents": 9990,
+   "discountCents": 0,
+   "taxCents": 500,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 10490
+  },
+  "text": "Invoice for Customer 57\n3 x S57-0 @ 9.99 = 29.97\n7 x S57-1 @ 9.99 = 69.93\nSubtotal: 99.90\nTax (5%): 5.00\nShipping: 0.00\nTotal: 104.90\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 58",
+   "items": [
+    {
+     "sku": "S58-0",
+     "qty": 12,
+     "price": 0.99
+    },
+    {
+     "sku": "S58-1",
+     "qty": 25,
+     "price": 0.15
+    },
+    {
+     "sku": "S58-2",
+     "qty": 7,
+     "price": 0.07
+    }
+   ],
+   "taxRate": 19
+  },
+  "json": {
+   "customer": "Customer 58",
+   "lines": [
+    {
+     "sku": "S58-0",
+     "qty": 12,
+     "unitCents": 99,
+     "netCents": 1188,
+     "discountCents": 0,
+     "taxCents": 226
+    },
+    {
+     "sku": "S58-1",
+     "qty": 25,
+     "unitCents": 15,
+     "netCents": 375,
+     "discountCents": 0,
+     "taxCents": 71
+    },
+    {
+     "sku": "S58-2",
+     "qty": 7,
+     "unitCents": 7,
+     "netCents": 49,
+     "discountCents": 0,
+     "taxCents": 9
+    }
+   ],
+   "subtotalCents": 1612,
+   "discountCents": 0,
+   "taxCents": 306,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 2517
+  },
+  "text": "Invoice for Customer 58\n12 x S58-0 @ 0.99 = 11.88\n25 x S58-1 @ 0.15 = 3.75\n7 x S58-2 @ 0.07 = 0.49\nSubtotal: 16.12\nTax (19%): 3.06\nShipping: 5.99\nTotal: 25.17\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 59",
+   "items": [
+    {
+     "sku": "S59-0",
+     "qty": 5,
+     "price": 0.07
+    }
+   ],
+   "taxRate": 8.5,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 59",
+   "lines": [
+    {
+     "sku": "S59-0",
+     "qty": 5,
+     "unitCents": 7,
+     "netCents": 35,
+     "discountCents": 0,
+     "taxCents": 3
+    }
+   ],
+   "subtotalCents": 35,
+   "discountCents": 0,
+   "taxCents": 3,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 38
+  },
+  "text": "Invoice for Customer 59\n5 x S59-0 @ 0.07 = 0.35\nSubtotal: 0.35\nTax (8.5%): 0.03\nShipping: 0.00\nTotal: 0.38\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 60",
+   "items": [
+    {
+     "sku": "S60-0",
+     "qty": 25,
+     "price": 1.15
+    },
+    {
+     "sku": "S60-1",
+     "qty": 1,
+     "price": 1.15
+    },
+    {
+     "sku": "S60-2",
+     "qty": 10,
+     "price": 0.33
+    },
+    {
+     "sku": "S60-3",
+     "qty": 12,
+     "price": 9.99
+    }
+   ],
+   "taxRate": 2.5
+  },
+  "json": {
+   "customer": "Customer 60",
+   "lines": [
+    {
+     "sku": "S60-0",
+     "qty": 25,
+     "unitCents": 115,
+     "netCents": 2875,
+     "discountCents": 0,
+     "taxCents": 72
+    },
+    {
+     "sku": "S60-1",
+     "qty": 1,
+     "unitCents": 115,
+     "netCents": 115,
+     "discountCents": 0,
+     "taxCents": 3
+    },
+    {
+     "sku": "S60-2",
+     "qty": 10,
+     "unitCents": 33,
+     "netCents": 330,
+     "discountCents": 0,
+     "taxCents": 8
+    },
+    {
+     "sku": "S60-3",
+     "qty": 12,
+     "unitCents": 999,
+     "netCents": 11988,
+     "discountCents": 0,
+     "taxCents": 300
+    }
+   ],
+   "subtotalCents": 15308,
+   "discountCents": 0,
+   "taxCents": 383,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 15691
+  },
+  "text": "Invoice for Customer 60\n25 x S60-0 @ 1.15 = 28.75\n1 x S60-1 @ 1.15 = 1.15\n10 x S60-2 @ 0.33 = 3.30\n12 x S60-3 @ 9.99 = 119.88\nSubtotal: 153.08\nTax (2.5%): 3.83\nShipping: 0.00\nTotal: 156.91\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 61",
+   "items": [
+    {
+     "sku": "S61-0",
+     "qty": 7,
+     "price": 4.05
+    },
+    {
+     "sku": "S61-1",
+     "qty": 2,
+     "price": 1.99
+    },
+    {
+     "sku": "S61-2",
+     "qty": 2,
+     "price": 19.99
+    },
+    {
+     "sku": "S61-3",
+     "qty": 60,
+     "price": 0.99
+    }
+   ],
+   "taxRate": 0.5,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 61",
+   "lines": [
+    {
+     "sku": "S61-0",
+     "qty": 7,
+     "unitCents": 405,
+     "netCents": 2835,
+     "discountCents": 0,
+     "taxCents": 14
+    },
+    {
+     "sku": "S61-1",
+     "qty": 2,
+     "unitCents": 199,
+     "netCents": 398,
+     "discountCents": 0,
+     "taxCents": 2
+    },
+    {
+     "sku": "S61-2",
+     "qty": 2,
+     "unitCents": 1999,
+     "netCents": 3998,
+     "discountCents": 0,
+     "taxCents": 20
+    },
+    {
+     "sku": "S61-3",
+     "qty": 60,
+     "unitCents": 99,
+     "netCents": 5940,
+     "discountCents": 0,
+     "taxCents": 30
+    }
+   ],
+   "subtotalCents": 13171,
+   "discountCents": 0,
+   "taxCents": 66,
+   "shippingCents": 0,
+   "voucherCents": 500,
+   "totalCents": 12737
+  },
+  "text": "Invoice for Customer 61\n7 x S61-0 @ 4.05 = 28.35\n2 x S61-1 @ 1.99 = 3.98\n2 x S61-2 @ 19.99 = 39.98\n60 x S61-3 @ 0.99 = 59.40\nSubtotal: 131.71\nTax (0.5%): 0.66\nShipping: 0.00\nVoucher: -5.00\nTotal: 127.37\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 62",
+   "items": [
+    {
+     "sku": "S62-0",
+     "qty": 10,
+     "price": 0.0
+    },
+    {
+     "sku": "S62-1",
+     "qty": 60,
+     "price": 0.07
+    },
+    {
+     "sku": "S62-2",
+     "qty": 5,
+     "price": 0.15
+    }
+   ],
+   "taxRate": 2.5
+  },
+  "json": {
+   "customer": "Customer 62",
+   "lines": [
+    {
+     "sku": "S62-0",
+     "qty": 10,
+     "unitCents": 0,
+     "netCents": 0,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S62-1",
+     "qty": 60,
+     "unitCents": 7,
+     "netCents": 420,
+     "discountCents": 0,
+     "taxCents": 11
+    },
+    {
+     "sku": "S62-2",
+     "qty": 5,
+     "unitCents": 15,
+     "netCents": 75,
+     "discountCents": 0,
+     "taxCents": 2
+    }
+   ],
+   "subtotalCents": 495,
+   "discountCents": 0,
+   "taxCents": 13,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 1107
+  },
+  "text": "Invoice for Customer 62\n10 x S62-0 @ 0.00 = 0.00\n60 x S62-1 @ 0.07 = 4.20\n5 x S62-2 @ 0.15 = 0.75\nSubtotal: 4.95\nTax (2.5%): 0.13\nShipping: 5.99\nTotal: 11.07\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 63",
+   "items": [
+    {
+     "sku": "S63-0",
+     "qty": 2,
+     "price": 0.05
+    },
+    {
+     "sku": "S63-1",
+     "qty": 12,
+     "price": 0.15
+    },
+    {
+     "sku": "S63-2",
+     "qty": 1,
+     "price": 19.99
+    },
+    {
+     "sku": "S63-3",
+     "qty": 2,
+     "price": 0.33
+    },
+    {
+     "sku": "S63-4",
+     "qty": 25,
+     "price": 4.05
+    }
+   ],
+   "taxRate": 5,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 63",
+   "lines": [
+    {
+     "sku": "S63-0",
+     "qty": 2,
+     "unitCents": 5,
+     "netCents": 10,
+     "discountCents": 1,
+     "taxCents": 0
+    },
+    {
+     "sku": "S63-1",
+     "qty": 12,
+     "unitCents": 15,
+     "netCents": 180,
+     "discountCents": 18,
+     "taxCents": 8
+    },
+    {
+     "sku": "S63-2",
+     "qty": 1,
+     "unitCents": 1999,
+     "netCents": 1999,
+     "discountCents": 200,
+     "taxCents": 90
+    },
+    {
+     "sku": "S63-3",
+     "qty": 2,
+     "unitCents": 33,
+     "netCents": 66,
+     "discountCents": 7,
+     "taxCents": 3
+    },
+    {
+     "sku": "S63-4",
+     "qty": 25,
+     "unitCents": 405,
+     "netCents": 10125,
+     "discountCents": 1013,
+     "taxCents": 456
+    }
+   ],
+   "subtotalCents": 12380,
+   "discountCents": 1239,
+   "taxCents": 557,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 11698
+  },
+  "text": "Invoice for Customer 63\n2 x S63-0 @ 0.05 = 0.10\n12 x S63-1 @ 0.15 = 1.80\n1 x S63-2 @ 19.99 = 19.99\n2 x S63-3 @ 0.33 = 0.66\n25 x S63-4 @ 4.05 = 101.25\nSubtotal: 123.80\nDiscount: -12.39\nTax (5%): 5.57\nShipping: 0.00\nTotal: 116.98\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 64",
+   "items": [
+    {
+     "sku": "S64-0",
+     "qty": 2,
+     "price": 0.33
+    },
+    {
+     "sku": "S64-1",
+     "qty": 60,
+     "price": 1.99
+    },
+    {
+     "sku": "S64-2",
+     "qty": 12,
+     "price": 0.07
+    },
+    {
+     "sku": "S64-3",
+     "qty": 3,
+     "price": 0.05
+    },
+    {
+     "sku": "S64-4",
+     "qty": 2,
+     "price": 25.05
+    }
+   ],
+   "taxRate": 0.5,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 64",
+   "lines": [
+    {
+     "sku": "S64-0",
+     "qty": 2,
+     "unitCents": 33,
+     "netCents": 66,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S64-1",
+     "qty": 60,
+     "unitCents": 199,
+     "netCents": 11940,
+     "discountCents": 0,
+     "taxCents": 60
+    },
+    {
+     "sku": "S64-2",
+     "qty": 12,
+     "unitCents": 7,
+     "netCents": 84,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S64-3",
+     "qty": 3,
+     "unitCents": 5,
+     "netCents": 15,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S64-4",
+     "qty": 2,
+     "unitCents": 2505,
+     "netCents": 5010,
+     "discountCents": 0,
+     "taxCents": 25
+    }
+   ],
+   "subtotalCents": 17115,
+   "discountCents": 0,
+   "taxCents": 85,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 17200
+  },
+  "text": "Invoice for Customer 64\n2 x S64-0 @ 0.33 = 0.66\n60 x S64-1 @ 1.99 = 119.40\n12 x S64-2 @ 0.07 = 0.84\n3 x S64-3 @ 0.05 = 0.15\n2 x S64-4 @ 25.05 = 50.10\nSubtotal: 171.15\nTax (0.5%): 0.85\nShipping: 0.00\nTotal: 172.00\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 65",
+   "items": [
+    {
+     "sku": "S65-0",
+     "qty": 12,
+     "price": 0.33
+    },
+    {
+     "sku": "S65-1",
+     "qty": 5,
+     "price": 1.99
+    },
+    {
+     "sku": "S65-2",
+     "qty": 3,
+     "price": 4.05
+    },
+    {
+     "sku": "S65-3",
+     "qty": 25,
+     "price": 2.5
+    }
+   ],
+   "taxRate": 8.5,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 65",
+   "lines": [
+    {
+     "sku": "S65-0",
+     "qty": 12,
+     "unitCents": 33,
+     "netCents": 396,
+     "discountCents": 0,
+     "taxCents": 34
+    },
+    {
+     "sku": "S65-1",
+     "qty": 5,
+     "unitCents": 199,
+     "netCents": 995,
+     "discountCents": 0,
+     "taxCents": 85
+    },
+    {
+     "sku": "S65-2",
+     "qty": 3,
+     "unitCents": 405,
+     "netCents": 1215,
+     "discountCents": 0,
+     "taxCents": 103
+    },
+    {
+     "sku": "S65-3",
+     "qty": 25,
+     "unitCents": 250,
+     "netCents": 6250,
+     "discountCents": 0,
+     "taxCents": 531
+    }
+   ],
+   "subtotalCents": 8856,
+   "discountCents": 0,
+   "taxCents": 753,
+   "shippingCents": 0,
+   "voucherCents": 500,
+   "totalCents": 9109
+  },
+  "text": "Invoice for Customer 65\n12 x S65-0 @ 0.33 = 3.96\n5 x S65-1 @ 1.99 = 9.95\n3 x S65-2 @ 4.05 = 12.15\n25 x S65-3 @ 2.50 = 62.50\nSubtotal: 88.56\nTax (8.5%): 7.53\nShipping: 0.00\nVoucher: -5.00\nTotal: 91.09\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 66",
+   "items": [
+    {
+     "sku": "S66-0",
+     "qty": 25,
+     "price": 0.99
+    },
+    {
+     "sku": "S66-1",
+     "qty": 3,
+     "price": 1.15
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "FREESHIP"
+  },
+  "json": {
+   "customer": "Customer 66",
+   "lines": [
+    {
+     "sku": "S66-0",
+     "qty": 25,
+     "unitCents": 99,
+     "netCents": 2475,
+     "discountCents": 0,
+     "taxCents": 0
+    },
+    {
+     "sku": "S66-1",
+     "qty": 3,
+     "unitCents": 115,
+     "netCents": 345,
+     "discountCents": 0,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 2820,
+   "discountCents": 0,
+   "taxCents": 0,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 2820
+  },
+  "text": "Invoice for Customer 66\n25 x S66-0 @ 0.99 = 24.75\n3 x S66-1 @ 1.15 = 3.45\nSubtotal: 28.20\nTax (0%): 0.00\nShipping: 0.00\nTotal: 28.20\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 67",
+   "items": [
+    {
+     "sku": "S67-0",
+     "qty": 10,
+     "price": 4.05
+    }
+   ],
+   "taxRate": 2.5,
+   "coupon": "FIVEOFF"
+  },
+  "json": {
+   "customer": "Customer 67",
+   "lines": [
+    {
+     "sku": "S67-0",
+     "qty": 10,
+     "unitCents": 405,
+     "netCents": 4050,
+     "discountCents": 0,
+     "taxCents": 101
+    }
+   ],
+   "subtotalCents": 4050,
+   "discountCents": 0,
+   "taxCents": 101,
+   "shippingCents": 599,
+   "voucherCents": 500,
+   "totalCents": 4250
+  },
+  "text": "Invoice for Customer 67\n10 x S67-0 @ 4.05 = 40.50\nSubtotal: 40.50\nTax (2.5%): 1.01\nShipping: 5.99\nVoucher: -5.00\nTotal: 42.50\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 68",
+   "items": [
+    {
+     "sku": "S68-0",
+     "qty": 10,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 0,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 68",
+   "lines": [
+    {
+     "sku": "S68-0",
+     "qty": 10,
+     "unitCents": 10,
+     "netCents": 100,
+     "discountCents": 10,
+     "taxCents": 0
+    }
+   ],
+   "subtotalCents": 100,
+   "discountCents": 10,
+   "taxCents": 0,
+   "shippingCents": 599,
+   "voucherCents": 0,
+   "totalCents": 689
+  },
+  "text": "Invoice for Customer 68\n10 x S68-0 @ 0.10 = 1.00\nSubtotal: 1.00\nDiscount: -0.10\nTax (0%): 0.00\nShipping: 5.99\nTotal: 6.89\n"
+ },
+ {
+  "order": {
+   "customer": "Customer 69",
+   "items": [
+    {
+     "sku": "S69-0",
+     "qty": 2,
+     "price": 83.23
+    },
+    {
+     "sku": "S69-1",
+     "qty": 1,
+     "price": 0.07
+    },
+    {
+     "sku": "S69-2",
+     "qty": 1,
+     "price": 25.05
+    },
+    {
+     "sku": "S69-3",
+     "qty": 1,
+     "price": 0.15
+    },
+    {
+     "sku": "S69-4",
+     "qty": 60,
+     "price": 0.1
+    }
+   ],
+   "taxRate": 5,
+   "coupon": "SAVE10"
+  },
+  "json": {
+   "customer": "Customer 69",
+   "lines": [
+    {
+     "sku": "S69-0",
+     "qty": 2,
+     "unitCents": 8323,
+     "netCents": 16646,
+     "discountCents": 1665,
+     "taxCents": 749
+    },
+    {
+     "sku": "S69-1",
+     "qty": 1,
+     "unitCents": 7,
+     "netCents": 7,
+     "discountCents": 1,
+     "taxCents": 0
+    },
+    {
+     "sku": "S69-2",
+     "qty": 1,
+     "unitCents": 2505,
+     "netCents": 2505,
+     "discountCents": 251,
+     "taxCents": 113
+    },
+    {
+     "sku": "S69-3",
+     "qty": 1,
+     "unitCents": 15,
+     "netCents": 15,
+     "discountCents": 2,
+     "taxCents": 1
+    },
+    {
+     "sku": "S69-4",
+     "qty": 60,
+     "unitCents": 10,
+     "netCents": 600,
+     "discountCents": 60,
+     "taxCents": 27
+    }
+   ],
+   "subtotalCents": 19773,
+   "discountCents": 1979,
+   "taxCents": 890,
+   "shippingCents": 0,
+   "voucherCents": 0,
+   "totalCents": 18684
+  },
+  "text": "Invoice for Customer 69\n2 x S69-0 @ 83.23 = 166.46\n1 x S69-1 @ 0.07 = 0.07\n1 x S69-2 @ 25.05 = 25.05\n1 x S69-3 @ 0.15 = 0.15\n60 x S69-4 @ 0.10 = 6.00\nSubtotal: 197.73\nDiscount: -19.79\nTax (5%): 8.90\nShipping: 0.00\nTotal: 186.84\n"
+ }
+]

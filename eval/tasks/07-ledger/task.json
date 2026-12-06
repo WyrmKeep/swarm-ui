@@ -1,0 +1,8 @@
+{
+  "title": "A plain-text accounting tool: journal parser, checker, balance and register reports",
+  "kind": "coupled",
+  "language": "python",
+  "check": "python3 -m unittest discover -s hidden_tests",
+  "swarm_should_help": true,
+  "why": "The parser, the amount rules and the reports can be built in parallel, but only after the shape of a parsed transaction and the precision rule are agreed."
+}

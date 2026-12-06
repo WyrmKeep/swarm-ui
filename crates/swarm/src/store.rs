@@ -1,7 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use swarm_tape::{Line, Ms, Reel, Verdict};
 
@@ -31,6 +31,9 @@ const OWNER_ONLY_DIR: u32 = 0o700;
 const OWNER_ONLY_FILE: u32 = 0o600;
 const DRAIN: usize = 4096;
 const POINTERS: &str = "by-dir";
+const TAPES: &str = "tapes";
+const BROKER: &str = "SWARM_BROKER";
+const BROKER_PATIENCE: Duration = Duration::from_secs(5);
 
 fn key(dir: &Path) -> String {
     let hash = dir
@@ -106,13 +109,35 @@ fn slug(title: &str) -> String {
         .join("-")
 }
 
+pub fn tapes() -> PathBuf {
+    home().join(TAPES)
+}
+
+pub fn recent(count: usize) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(tapes()) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(SystemTime, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok()?;
+            meta.is_file()
+                .then_some((meta.modified().ok()?, entry.path()))
+        })
+        .collect();
+    files.sort_by(|one, other| other.cmp(one));
+    files
+        .into_iter()
+        .take(count)
+        .map(|(_, tape)| tape)
+        .collect()
+}
+
 pub fn create(title: &str, at: Option<&str>) -> io::Result<PathBuf> {
     use std::os::unix::fs::OpenOptionsExt;
     let tape = match at {
         Some(path) => PathBuf::from(path),
-        None => home()
-            .join("tapes")
-            .join(format!("{}-{}.jsonl", now(), slug(title))),
+        None => tapes().join(format!("{}-{}.jsonl", now(), slug(title))),
     };
     if let Some(parent) = tape.parent().filter(|dir| !dir.as_os_str().is_empty()) {
         private_dir(parent)?;
@@ -126,7 +151,61 @@ pub fn create(title: &str, at: Option<&str>) -> io::Result<PathBuf> {
     Ok(tape)
 }
 
+#[derive(serde::Serialize)]
+struct Ask<'a> {
+    tape: &'a Path,
+    line: &'a Line,
+}
+
+#[derive(serde::Deserialize)]
+struct Answer {
+    ok: bool,
+    #[serde(default)]
+    end: u64,
+    #[serde(default)]
+    error: String,
+}
+
+fn relay(broker: &Path, tape: &Path, line: &Line) -> io::Result<u64> {
+    use std::os::unix::net::UnixStream;
+    let tape = fs::canonicalize(tape)?;
+    let mut ask = serde_json::to_vec(&Ask { tape: &tape, line })?;
+    ask.push(b'\n');
+    let mut stream = UnixStream::connect(broker)?;
+    stream.write_all(&ask)?;
+    let until = Instant::now() + BROKER_PATIENCE;
+    let mut reply = Vec::new();
+    let mut chunk = [0_u8; DRAIN];
+    while !reply.contains(&b'\n') {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
+        match stream.read(&mut chunk)? {
+            0 => break,
+            read => reply.extend_from_slice(&chunk[..read]),
+        }
+    }
+    let first = reply
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or_default();
+    let answer: Answer = serde_json::from_slice(first)?;
+    if answer.ok {
+        Ok(answer.end)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            answer.error,
+        ))
+    }
+}
+
 pub fn append(tape: &Path, line: &Line) -> io::Result<u64> {
+    if let Some(broker) = std::env::var_os(BROKER).filter(|value| !value.is_empty()) {
+        return relay(Path::new(&broker), tape, line);
+    }
     let bytes = line.to_bytes();
     let mut file = OpenOptions::new().append(true).open(tape)?;
     if file.write(&bytes)? != bytes.len() {
@@ -136,8 +215,15 @@ pub fn append(tape: &Path, line: &Line) -> io::Result<u64> {
 }
 
 pub fn read_to(tape: &Path, end: u64) -> io::Result<Vec<u8>> {
+    let file = File::open(tape)?;
+    if end > file.metadata()?.len() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the tape is shorter than the position its writer reported",
+        ));
+    }
     let mut bytes = Vec::with_capacity(usize::try_from(end).unwrap_or(0));
-    File::open(tape)?.take(end).read_to_end(&mut bytes)?;
+    file.take(end).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
@@ -150,7 +236,9 @@ pub fn claim(tape: &Path, line: &Line) -> io::Result<(Reel, Verdict)> {
     let reel = Reel::from_bytes(&read_to(tape, end)?);
     let verdict = reel
         .rows()
-        .last()
+        .iter()
+        .rev()
+        .find(|row| row.line.as_ref() == Some(line))
         .map_or(Verdict::Garbled, |row| row.verdict);
     Ok((reel, verdict))
 }

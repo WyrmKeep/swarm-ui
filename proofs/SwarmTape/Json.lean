@@ -31,8 +31,11 @@ def Actor.name : Actor → String
 
 def SeatSpec.json (spec : SeatSpec) : String :=
   jsonObject
-    [("name", jsonString spec.name), ("thread", jsonString spec.thread),
-      ("task", jsonString "task"), ("needs", jsonList (spec.needs.map jsonString))]
+    ([("name", jsonString spec.name), ("thread", jsonString spec.thread),
+      ("task", jsonString "task"), ("needs", jsonList (spec.needs.map jsonString))] ++
+      (if spec.after.isEmpty then [] else [("after", jsonList (spec.after.map jsonString))]) ++
+      (if spec.owns.isEmpty then [] else [("owns", jsonList (spec.owns.map jsonString))]) ++
+      (if spec.check then [("check", jsonString "check")] else []))
 
 def Plan.json (plan : Plan) : String :=
   jsonObject
@@ -54,20 +57,42 @@ def Offer.json (offer : Offer) : String :=
       ("picks", jsonObject (offer.picks.map fun entry =>
         (entry.1, jsonObject [("profile", jsonString entry.2.profile)])))]
 
+def usageJson (usage : Option Nat) : List (String × String) :=
+  match usage with
+  | none => []
+  | some micros => [("usage", jsonObject [("micros", toString micros)])]
+
+def passingExit : String := "0"
+
+def failingExit : String := "1"
+
+def checkJson (check : Option Bool) : List (String × String) :=
+  match check with
+  | none => []
+  | some passed => [("check", jsonObject [("exit", if passed then passingExit else failingExit)])]
+
 def Event.json : Event → String
   | .plan body => jsonObject [("plan", body.json)]
   | .offer body => jsonObject [("offer", body.json)]
-  | .confirm cast =>
+  | .confirm cast budget =>
     jsonObject
       [("confirm", jsonObject
-        [("cast", jsonObject (cast.map fun entry => (entry.1, jsonString entry.2)))])]
+        ([("cast", jsonObject (cast.map fun entry => (entry.1, jsonString entry.2)))] ++
+          match budget with
+          | none => []
+          | some micros => [("budget", toString micros)]))]
   | .spawn seat profile =>
     jsonObject [("spawn", jsonObject [("seat", jsonString seat), ("profile", jsonString profile)])]
-  | .note => jsonObject [("note", jsonObject [("text", jsonString "note")])]
+  | .note usage =>
+    jsonObject [("note", jsonObject ([("text", jsonString "note")] ++ usageJson usage))]
   | .post to =>
     jsonObject [("post", jsonObject [("to", jsonString to.name), ("body", jsonString "body")])]
-  | .done => jsonObject [("done", jsonObject [])]
-  | .fail => jsonObject [("fail", jsonObject [])]
+  | .decide key said =>
+    jsonObject
+      [("decide", jsonObject
+        [("key", jsonString key), ("text", jsonString (if said then "text" else " "))])]
+  | .done check usage => jsonObject [("done", jsonObject (checkJson check ++ usageJson usage))]
+  | .fail usage => jsonObject [("fail", jsonObject (usageJson usage))]
   | .cancel seat => jsonObject [("cancel", jsonObject [("seat", jsonString seat)])]
   | .close => jsonObject [("close", jsonObject [])]
 

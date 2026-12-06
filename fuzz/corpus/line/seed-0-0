@@ -1,0 +1,1 @@
+{"t":1765000000260,"by":"coordinator","e":{"plan":{"goal":{"title":"Ship the parser","line":"Audit, fix, verify."},"threads":[{"id":"x","title":"Thread x","goal":""},{"id":"y","title":"Thread y","goal":""},{"id":"z","title":"Thread z","goal":""}],"seats":[{"name":"eli","thread":"z","task":"A piece of the work","needs":[],"owns":["../outside"]}]}}}

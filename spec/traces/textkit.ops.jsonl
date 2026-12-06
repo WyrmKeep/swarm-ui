@@ -1,0 +1,15 @@
+{"t":1796571844763,"pos":4911,"op":"claim","seat":"slug","profile":"dev-swe","accepted":true}
+{"t":1796571844763,"pos":4911,"op":"start","seat":"slug"}
+{"t":1796571844836,"pos":5800,"op":"claim","seat":"wrap","profile":"dev-swe","accepted":true}
+{"t":1796571844836,"pos":5800,"op":"start","seat":"wrap"}
+{"t":1796571844845,"pos":6715,"op":"claim","seat":"stats","profile":"dev-swe","accepted":true}
+{"t":1796571844845,"pos":6715,"op":"start","seat":"stats"}
+{"t":1796571844930,"pos":7518,"op":"claim","seat":"case","profile":"dev-swe","accepted":true}
+{"t":1796571844930,"pos":7518,"op":"start","seat":"case"}
+{"t":1796571872008,"pos":10101,"op":"exit","seat":"stats","how":"completed"}
+{"t":1796571880848,"pos":12645,"op":"exit","seat":"slug","how":"completed"}
+{"t":1796571899232,"pos":15245,"op":"exit","seat":"wrap","how":"completed"}
+{"t":1796571911168,"pos":17619,"op":"exit","seat":"case","how":"completed"}
+{"t":1796571922043,"pos":19643,"op":"claim","seat":"index","profile":"dev-swe","accepted":true}
+{"t":1796571922043,"pos":19643,"op":"start","seat":"index"}
+{"t":1796571969258,"pos":24679,"op":"exit","seat":"index","how":"completed"}

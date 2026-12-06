@@ -1,0 +1,11 @@
+{"t":1765000003020,"pos":1340,"op":"claim","seat":"lexer","profile":"coder","accepted":true}
+{"t":1765000003060,"pos":1340,"op":"start","seat":"lexer"}
+{"t":1765000003120,"pos":1463,"op":"claim","seat":"docs","profile":"writer","accepted":true}
+{"t":1765000003160,"pos":1463,"op":"start","seat":"docs"}
+{"t":1765000003220,"pos":1588,"op":"claim","seat":"parser","profile":"coder","accepted":false}
+{"t":1765000029990,"pos":2191,"op":"exit","seat":"lexer","how":"completed"}
+{"t":1765000031020,"pos":2485,"op":"claim","seat":"parser","profile":"coder","accepted":false}
+{"t":1765000033020,"pos":2676,"op":"claim","seat":"parser","profile":"coder","accepted":true}
+{"t":1765000033060,"pos":2676,"op":"start","seat":"parser"}
+{"t":1765000049990,"pos":2809,"op":"exit","seat":"docs","how":"failed"}
+{"t":1765000060040,"pos":3041,"op":"stop","seat":"parser"}

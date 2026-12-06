@@ -6,11 +6,13 @@ def Accepted (tape : List Line) (line : Line) : Prop :=
   ∃ s, (fold tape).apply line = .ok s
 
 def Names (line : Line) (name : String) : Prop :=
-  line.actor = .user ∧ ∃ cast, line.event = .confirm cast ∧ ∃ profile, cast.lookup name = some profile
+  line.actor = .user ∧ ∃ cast budget, line.event = .confirm cast budget ∧
+    ∃ profile, cast.lookup name = some profile
 
 def Confirmed (tape : List Line) (name profile : String) : Prop :=
   ∃ xs line ys, tape = xs ++ line :: ys ∧ line.actor = .user ∧
-    (∃ cast, line.event = .confirm cast ∧ cast.lookup name = some profile) ∧ Accepted xs line
+    (∃ cast budget, line.event = .confirm cast budget ∧ cast.lookup name = some profile) ∧
+      Accepted xs line
 
 def NoLaterConfirm (name : String) : List Line → List Line → Prop
   | _, [] => True
@@ -19,7 +21,8 @@ def NoLaterConfirm (name : String) : List Line → List Line → Prop
 
 def LatestConfirm (tape : List Line) (name profile : String) : Prop :=
   ∃ xs line ys, tape = xs ++ line :: ys ∧ line.actor = .user ∧
-    (∃ cast, line.event = .confirm cast ∧ cast.lookup name = some profile) ∧ Accepted xs line ∧
+    (∃ cast budget, line.event = .confirm cast budget ∧ cast.lookup name = some profile) ∧
+      Accepted xs line ∧
       NoLaterConfirm name (xs ++ [line]) ys
 
 theorem NoLaterConfirm.snoc {name : String} {line : Line} :
@@ -47,25 +50,25 @@ theorem LatestConfirm.confirmed {tape : List Line} {name profile : String}
   obtain ⟨xs, c, ys, h₁, h₂, h₃, h₄, _⟩ := h
   exact ⟨xs, c, ys, h₁, h₂, h₃, h₄⟩
 
-theorem Swarm.confirm_pins {s s' : Swarm} {cast : List (String × String)} (hw : s.Wf)
-    (h : s.apply ⟨.user, .confirm cast⟩ = .ok s') {name profile : String}
+theorem Swarm.confirm_pins {s s' : Swarm} {cast : List (String × String)} {budget : Option Nat}
+    (hw : s.Wf) (h : s.apply ⟨.user, .confirm cast budget⟩ = .ok s') {name profile : String}
     (hl : cast.lookup name = some profile) {life : Life} (hmem : (name, life) ∈ s'.entries) :
     life = .cast profile := by
   cases s with
   | closed c => simp [Swarm.apply] at h
   | empty => simp [Swarm.apply] at h
   | opened o =>
-    have key : (Swarm.opened o).apply ⟨.user, .confirm cast⟩ =
-        (match o.confirm cast with
+    have key : (Swarm.opened o).apply ⟨.user, .confirm cast budget⟩ =
+        (match o.confirm cast budget with
           | .ok o' => .ok (.opened o')
           | .error why => .error why) := rfl
     rw [key] at h
-    cases hc : o.confirm cast with
+    cases hc : o.confirm cast budget with
     | error why => simp [hc] at h
     | ok o' =>
       simp only [hc, Except.ok.injEq] at h
       subst h
-      obtain ⟨_, hs, _⟩ := Open.confirm_ok hw.1 hc
+      obtain ⟨_, hs, _, _⟩ := Open.confirm_ok hw.1 hc
       obtain ⟨q', hq', hn, hlife⟩ := Open.mem_entries.mp hmem
       rw [hs] at hq'
       obtain ⟨r, _, hr⟩ := List.mem_map.mp hq'
@@ -102,7 +105,7 @@ theorem latest_confirm_entries (tape : List Line) :
       rw [Swarm.step_of_ok hl] at hmem
       obtain ⟨_, _, hg⟩ := Swarm.apply_ok (homes xs) hl
       by_cases hn : Names line n
-      · obtain ⟨hu, cast, he, q, hq⟩ := hn
+      · obtain ⟨hu, cast, budget, he, q, hq⟩ := hn
         obtain ⟨actor, event⟩ := line
         simp only [] at hu he
         subst hu he
@@ -110,9 +113,9 @@ theorem latest_confirm_entries (tape : List Line) :
         subst hlife
         simp only [Life.profile?, Option.some.injEq] at hp
         subst hp
-        exact ⟨xs, _, [], by simp, rfl, ⟨cast, rfl, hq⟩, ⟨s', hl⟩, trivial⟩
-      · rcases hg n life p hmem hp with ⟨life₀, hmem₀, hp₀⟩ | ⟨hu, cast, he, hlk⟩
+        exact ⟨xs, _, [], by simp, rfl, ⟨cast, budget, rfl, hq⟩, ⟨s', hl⟩, trivial⟩
+      · rcases hg n life p hmem hp with ⟨life₀, hmem₀, hp₀⟩ | ⟨hu, cast, budget, he, hlk⟩
         · exact (ih n life₀ hmem₀ p hp₀).snoc line fun _ => hn
-        · exact absurd ⟨hu, cast, he, p, hlk⟩ hn
+        · exact absurd ⟨hu, cast, budget, he, p, hlk⟩ hn
 
 end Tape

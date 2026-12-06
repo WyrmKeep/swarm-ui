@@ -1,5 +1,6 @@
 mod app;
 mod demo;
+mod graph;
 mod page;
 mod robot;
 
@@ -19,13 +20,16 @@ use tern_sdk::wire::RevealAt;
 use tern_sdk::{Font, Input, Options, Session, SurfaceOptions, Waker};
 
 use self::app::{App, Lens, Msg, Source};
-use self::page::Blobs;
+use self::page::{Blobs, Picture};
 use self::robot::Pose;
 use crate::cmd::Args;
 use crate::store::{self, Follow, Watch};
 use crate::text;
 
 const MIME: &str = "image/webp";
+const DEFAULT_CELL_W: f64 = 8.0;
+const BENCH_COLS: u32 = 175;
+const BENCH_CELL_W: f64 = 8.0;
 const PROGRAM_STATUS: u32 = 7501;
 const HIDE_CARET: &[u8] = b"\x1b[?25l";
 const SHOW_CARET: &[u8] = b"\x1b[?25h";
@@ -155,13 +159,18 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
     session
         .stylesheet(surface, robot::SHEET, Some(robot::CSS))
         .map_err(fault)?;
-    let mut blobs = Blobs::new();
+    session
+        .stylesheet(surface, graph::SHEET, Some(graph::CSS))
+        .map_err(fault)?;
+    let mut blobs = Blobs::default();
     let mut reported = "";
     let mut shown: (Option<String>, Option<String>) = (None, None);
     session.write_raw(HIDE_CARET).map_err(fault)?;
     loop {
         app.still = args.has("still") || session.caps().reduce_motion;
         app.tall = tall();
+        app.cols = session.caps().cols;
+        app.cell_w = session.caps().cell.map_or(DEFAULT_CELL_W, |cell| cell.w);
         let state = standing(&app);
         if state != reported {
             session
@@ -170,12 +179,13 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
             reported = state;
         }
         let pose = Pose::of(app.phase()).0;
-        if let Entry::Vacant(slot) = blobs.entry(pose) {
+        if let Entry::Vacant(slot) = blobs.poses.entry(pose) {
             let (body, light) = pose.sprite();
             let body = session.blob(body.to_vec(), Some(MIME)).map_err(fault)?;
             let light = session.blob(light.to_vec(), Some(MIME)).map_err(fault)?;
             slot.insert((body, light));
         }
+        drawn(&mut session, &app, &mut blobs)?;
         session
             .render(surface, page::view(&app, &blobs))
             .map_err(fault)?;
@@ -259,7 +269,29 @@ fn loaded(bytes: &[u8], lens: Lens) -> App {
     app.feed(bytes);
     app.lens = lens;
     app.tall = true;
+    app.cols = BENCH_COLS;
+    app.cell_w = BENCH_CELL_W;
     app
+}
+
+fn drawn(session: &mut Session<Msg>, app: &App, blobs: &mut Blobs) -> Result<(), String> {
+    blobs.graph = None;
+    if app.lens != Lens::Graph {
+        return Ok(());
+    }
+    let Some(drawing) = page::drawing(app) else {
+        return Ok(());
+    };
+    let id = session
+        .blob(drawing.svg.into_bytes(), Some(graph::MIME))
+        .map_err(fault)?;
+    blobs.graph = Some(Picture {
+        id,
+        width: drawing.width,
+        height: drawing.height,
+        alt: drawing.alt,
+    });
+    Ok(())
 }
 
 fn frames(
@@ -285,7 +317,8 @@ fn frames(
     let surface = session
         .open(SurfaceOptions::screen().font(Font::Sans).listen(false))
         .map_err(fault)?;
-    let blobs = Blobs::new();
+    let mut blobs = Blobs::default();
+    drawn(&mut session, &app, &mut blobs)?;
     session
         .render(surface, page::view(&app, &blobs))
         .map_err(fault)?;
@@ -296,6 +329,7 @@ fn frames(
         let start = Instant::now();
         advance(&mut app);
         let advanced = Instant::now();
+        drawn(&mut session, &app, &mut blobs)?;
         let view = page::view(&app, &blobs);
         let built = Instant::now();
         session.render(surface, view).map_err(fault)?;
@@ -316,7 +350,13 @@ fn frames(
 }
 
 pub fn bench(tape: &[u8], runs: usize) -> Result<Vec<Frames>, String> {
-    let mut down = true;
+    let presses = || {
+        let mut down = true;
+        move |app: &mut App| {
+            app.key(&tern_sdk::Key::named(if down { "j" } else { "k" }));
+            down = !down;
+        }
+    };
     let mut rest = tape.to_vec();
     rest.reverse();
     let rewound = |lens| {
@@ -330,10 +370,14 @@ pub fn bench(tape: &[u8], runs: usize) -> Result<Vec<Frames>, String> {
             "move the selection in Members (demo tape)",
             runs,
             loaded(&demo_bytes(), Lens::Members),
-            |app| {
-                app.key(&tern_sdk::Key::named(if down { "j" } else { "k" }));
-                down = !down;
-            },
+            presses(),
+        )?,
+        frames(
+            "a key press to the frame",
+            "move the selection in Graph (demo tape)",
+            runs,
+            loaded(&demo_bytes(), Lens::Graph),
+            presses(),
         )?,
         frames(
             "a new line to the frame",

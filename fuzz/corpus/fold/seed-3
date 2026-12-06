@@ -1,0 +1,48 @@
+{"t":1765000000508,"by":"coordinator","e":{"post":{"to":"coordinator","body":"A word"}}}
+{"t":1765000000698,"by":"coordinator","e":{"plan":{"goal":{"title":"Ship the parser","line":"Audit, fix, verify."},"threads":[{"id":"x","title":"Thread x","goal":""},{"id":"y","title":"Thread y","goal":""}],"seats":[{"name":"eli","thread":"y","task":"A piece of the work","needs":[],"owns":["src/parser/"]},{"name":"ada","thread":"x","task":"A piece of the work","needs":[],"owns":["src/parser/"]}]}}}
+{"t":1765000001550,"by":"coordinator","e":{"plan":{"goal":{"title":"Ship the parser","line":"Audit, fix, verify."},"threads":[{"id":"x","title":"Thread x","goal":""},{"id":"y","title":"Thread y","goal":""},{"id":"z","title":"Thread z","goal":""}],"seats":[{"name":"bo","thread":"x","task":"A piece of the work","needs":["edit"],"owns":["src/parser/"],"check":"cargo test"},{"name":"eli","thread":"y","task":"A piece of the work","needs":[],"after":["bo"]},{"name":"cy","thread":"y","task":"A piece of the work","needs":["edit"],"after":["bo"],"check":"cargo test"}]}}}
+{"t":1765000002363,"by":"coordinator","e":{"offer":{"profiles":[{"name":"swift","model":"lab/swift-1","tools":null,"about":"Fast general worker."},{"name":"careful","model":"lab/careful-2","tools":["read","edit","web_search"],"about":"Slow and exact."},{"name":"reader","model":"lab/reader-1","tools":["read"],"about":"Read-only."}],"picks":{"bo":{"profile":"swift","why":"Fits the task."},"cy":{"profile":"swift","why":"Fits the task."},"eli":{"profile":"careful","why":"Fits the task."}}}}}
+{"t":1765000002866,"by":"coordinator","e":{"post":{"to":"coordinator","body":"A word"}}}
+{"t":1765000003292,"by":"user","e":{"confirm":{"cast":{"bo":"swift","cy":"swift","eli":"careful"}}}}
+{"t":1765000003358,"by":"coordinator","e":{"spawn":{"seat":"bo","profile":"swift","model":"lab/model"}}}
+{"t":1765000004005,"by":"coordinator","e":{"spawn":{"seat":"eli","profile":"careful","model":"lab/model"}}}
+{"t":1765000004428,"by":"coordinator","e":{"spawn":{"seat":"dee","profile":"reader","model":""}}}
+{"t":1765000004456,"by":"coordinator","e":{"spawn":{"seat":"cy","profile":"swift","model":"lab/model"}}}
+{"t":1765000005050,"by":"user","e":{"done":{"summary":"It works"}}}
+{"t":1765000005118,"by":"eli","e":{"done":{"summary":"It works","usage":{"input":900,"output":120,"micros":6}}}}
+{"t":1765000005694,"by":"coordinator","e":{"spawn":{"seat":"eli","profile":"careful","model":"lab/model"}}}
+{"t":1765000005939,"by":"eli","e":{"close":{"outcome":""}}}
+{"t":1765000006567,"by":"coordinator","e":{"spawn":{"seat":"cy","profile":"swift","model":"lab/model"}}}
+{"t":1765000007294,"by":"coordinator","e":{"spawn":{"seat":"eli","profile":"careful","model":"lab/model"}}}
+{"t":1765000008141,"by":"coordinator","e":{"spawn":{"seat":"cy","profile":"swift","model":"lab/model"}}}
+{"t":1765000008194,"by":"user","e":{"plan":{"goal":{"title":"","line":"Audit, fix, verify."},"threads":[{"id":"x","title":"Thread x","goal":""},{"id":"y","title":"Thread y","goal":""},{"id":"z","title":"Thread z","goal":""}],"seats":[{"name":"eli","thread":"y","task":"A piece of the work","needs":["edit"],"owns":["docs/guide.md"],"check":"cargo test"},{"name":"bo","thread":"x","task":"A piece of the work","needs":["edit"],"check":"cargo test"},{"name":"dee","thread":"x","task":"A piece of the work","needs":[]}]}}}
+{"t":1765000008574,"by":"bo","e":{"post":{"to":"coordinator","body":"Halfway there."}}}
+{"t":1765000008683,"by":"coordinator","e":{"spawn":{"seat":"eli","profile":"careful","model":"lab/model"}}}
+{"t":1765000009571,"by":"coordinator","e":{"spawn":{"seat":"cy","profile":"swift","model":"lab/model"}}}
+{"t":1765000009746,"by":"bo","e":{"note":{"text":"Editing parser.rs"}}}
+{"t":1765000010238,"by":"bo","e":{"done":{"summary":"Passed.","check":{"exit":0,"ms":40},"usage":{"input":900,"output":120,"micros":21}}}}
+{"t":1765000010852,"by":"coordinator","e":{"plan":{"goal":{"title":"Ship the parser","line":"Audit, fix, verify."},"threads":[{"id":"x","title":"Thread x","goal":""}],"seats":[{"name":"ada","thread":"x","task":"A piece of the work","needs":[]}]}}}
+{"t":1765000011306,"by":"ada","e":{"post":{"to":"user","body":"A word"}}}
+{"t":1765000011379,"by":"cy","e":{"confirm":{"cast":{"ghost":"swift"}}}}
+{"t":1765000012204,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000012859,"by":"ada","e":{"done":{"summary":"It works","usage":{"input":900,"output":120,"micros":27}}}}
+{"t":1765000013423,"by":"coordinator","e":{"offer":{"profiles":[{"name":"swift","model":"lab/swift-1","tools":null,"about":"Fast general worker."},{"name":"careful","model":"lab/careful-2","tools":["read","edit","web_search"],"about":"Slow and exact."},{"name":"reader","model":"lab/reader-1","tools":["read"],"about":"Read-only."}],"picks":{"ada":{"profile":"reader","why":"Fits the task."}}}}}
+{"t":1765000013578,"by":"user","e":{"confirm":{"cast":{"ada":"reader"}}}}
+{"t":1765000013670,"by":"coordinator","e":{"spawn":{"seat":"ada","profile":"reader","model":"lab/model"}}}
+{"t":1765000013868,"by":"coordinator","e":{"post":{"to":"ada","body":"Keep going."}}}
+{"t":1765000014176,"by":"user","e":{"done":{"summary":"It works"}}}
+{"t":1765000014346,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000014889,"by":"ada","e":{"note":{"text":"Editing parser.rs","usage":{"input":900,"output":120,"micros":32}}}}
+{"t":1765000014967,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000015840,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000016636,"by":"ada","e":{"post":{"to":"coordinator","body":"Halfway there."}}}
+{"t":1765000017528,"by":"ada","e":{"note":{"text":"Editing parser.rs"}}}
+{"t":1765000018412,"by":"ada","e":{"decide":{"key":"error-shape","text":"Tokens carry a span."}}}
+{"t":1765000018888,"by":"coordinator","e":{"plan":{"goal":{"title":"Ship the parser","line":"Audit, fix, verify."},"threads":[{"id":"x","title":"Thread x","goal":""},{"id":"y","title":"Thread y","goal":""}],"seats":[{"name":"bo","thread":"x","task":"A piece of the work","needs":["edit"],"owns":["docs/guide.md"],"check":"cargo test"},{"name":"dee","thread":"x","task":"A piece of the work","needs":[]},{"name":"eli","thread":"x","task":"A piece of the work","needs":["edit"],"after":["eli"],"owns":["/etc/passwd"]}]}}}
+{"t":1765000019745,"by":"ada","e":{"note":{"text":"Editing parser.rs"}}}
+{"t":1765000020133,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000020247,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000020621,"by":"eli","e":{"close":{"outcome":""}}}
+{"t":1765000020905,"by":"user","e":{"cancel":{"seat":"ada","reason":"Not needed."}}}
+{"t":1765000021459,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}
+{"t":1765000021655,"by":"coordinator","e":{"post":{"to":"user","body":"One seat ended."}}}

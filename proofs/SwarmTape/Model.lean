@@ -15,6 +15,9 @@ structure SeatSpec where
   name : String
   thread : String
   needs : List String
+  after : List String
+  owns : List String
+  check : Bool
   deriving DecidableEq, Repr
 
 structure Plan where
@@ -40,12 +43,13 @@ structure Offer where
 inductive Event where
   | plan (plan : Plan)
   | offer (offer : Offer)
-  | confirm (cast : List (String × String))
+  | confirm (cast : List (String × String)) (budget : Option Nat)
   | spawn (seat : String) (profile : String)
-  | note
+  | note (usage : Option Nat)
   | post (to : Actor)
-  | done
-  | fail
+  | decide (key : String) (said : Bool)
+  | done (check : Option Bool) (usage : Option Nat)
+  | fail (usage : Option Nat)
   | cancel (seat : String)
   | close
   deriving DecidableEq, Repr
@@ -63,6 +67,10 @@ inductive PlanFault where
   | duplicateSeat
   | unknownThread
   | strands
+  | badPath
+  | unknownAfter
+  | loops
+  | collides
   deriving DecidableEq, Repr
 
 inductive Why where
@@ -80,6 +88,10 @@ inductive Why where
   | wrongProfile
   | notLive
   | ended
+  | waits
+  | spent
+  | unchecked
+  | badKey
   deriving DecidableEq, Repr
 
 structure Run where
@@ -87,7 +99,7 @@ structure Run where
   deriving DecidableEq, Repr
 
 inductive Ended where
-  | done (run : Run)
+  | done (run : Run) (checked : Bool)
   | failed (run : Run)
   | cancelled (run : Option Run)
   deriving DecidableEq, Repr
@@ -104,15 +116,23 @@ structure Seat where
   name : String
   thread : String
   needs : List String
+  after : List String
+  owns : List String
+  check : Bool
   pick : Option Pick
   said : Nat
+  spent : Nat
   life : Life
   deriving DecidableEq, Repr
 
 structure Settled where
   name : String
   thread : String
+  after : List String
+  owns : List String
+  check : Bool
   said : Nat
+  spent : Nat
   how : Ended
   deriving DecidableEq, Repr
 
@@ -120,12 +140,18 @@ structure Open where
   threads : List String
   seats : List Seat
   profiles : List Profile
+  decisions : List String
+  budget : Nat
+  lead : Nat
   posts : Nat
   deriving DecidableEq, Repr
 
 structure Closed where
   threads : List String
   seats : List Settled
+  decisions : List String
+  budget : Nat
+  lead : Nat
   posts : Nat
   deriving DecidableEq, Repr
 
@@ -144,7 +170,7 @@ def Profile.covers (profile : Profile) (needs : List String) : Bool :=
   needs.all profile.has
 
 def Ended.run? : Ended → Option Run
-  | .done run => some run
+  | .done run _ => some run
   | .failed run => some run
   | .cancelled run => run
 
@@ -162,6 +188,10 @@ def Life.live : Life → Bool
 
 def Life.isEnded : Life → Bool
   | .ended _ => true
+  | _ => false
+
+def Life.isDone : Life → Bool
+  | .ended (.done _ _) => true
   | _ => false
 
 def Life.run? : Life → Option Run
@@ -189,6 +219,31 @@ def named (text : String) : Bool :=
   text.length != 0 && text.length ≤ 32 &&
     text.toList.all fun c => c.isAlphanum || c == '_' || c == '-'
 
+def splitParts : List Char → List Char → List String
+  | [], current => if current.isEmpty then [] else [String.ofList current.reverse]
+  | c :: rest, current =>
+    if c = '/' then
+      if current.isEmpty then splitParts rest []
+      else String.ofList current.reverse :: splitParts rest []
+    else splitParts rest (c :: current)
+
+def parts (path : String) : List String :=
+  splitParts path.toList []
+
+def plain (path : String) : Bool :=
+  path.toList.head? != some '/' && !(parts path).isEmpty &&
+    (parts path).all fun part => part != "." && part != ".."
+
+def sharePrefix : List String → List String → Bool
+  | one :: ones, other :: others => one == other && sharePrefix ones others
+  | _, _ => true
+
+def overlap (one other : String) : Bool :=
+  sharePrefix (parts one) (parts other)
+
+def collide (mine theirs : List String) : Bool :=
+  mine.any fun path => theirs.any (overlap path)
+
 def threadFault (before : List String) : List String → Option PlanFault
   | [] => none
   | id :: rest =>
@@ -203,6 +258,7 @@ def seatFault (threads : List String) (before : List String) : List SeatSpec →
     else if spec.name == "user" || spec.name == "coordinator" then some .reservedName
     else if before.contains spec.name then some .duplicateSeat
     else if !threads.contains spec.thread then some .unknownThread
+    else if !spec.owns.all plain then some .badPath
     else seatFault threads (spec.name :: before) rest
 
 def Plan.fault (plan : Plan) : Option PlanFault :=
@@ -213,8 +269,48 @@ def Plan.fault (plan : Plan) : Option PlanFault :=
     | none => seatFault plan.threads [] plan.seats
 
 def Seat.planned (spec : SeatSpec) : Seat :=
-  { name := spec.name, thread := spec.thread, needs := spec.needs, pick := none, said := 0,
+  { name := spec.name
+    thread := spec.thread
+    needs := spec.needs
+    after := spec.after
+    owns := spec.owns
+    check := spec.check
+    pick := none
+    said := 0
+    spent := 0
     life := .planned }
+
+def Seat.collides (seat other : Seat) : Bool :=
+  collide seat.owns other.owns
+
+def Seat.follows (seat other : Seat) : Bool :=
+  seat.after.contains other.name
+
+def Seat.apart (seat other : Seat) : Bool :=
+  other.life.isEnded || !seat.collides other || seat.follows other || other.follows seat
+
+def release (seats : List Seat) (free : List String) : List String :=
+  free ++ (seats.filter fun seat =>
+    !free.contains seat.name && seat.after.all free.contains).map (·.name)
+
+def freed (seats : List Seat) : Nat → List String → List String
+  | 0, free => free
+  | rounds + 1, free => freed seats rounds (release seats free)
+
+def loops (seats : List Seat) : Bool :=
+  let free := freed seats seats.length []
+  !seats.all fun seat => free.contains seat.name
+
+def clash (before : List Seat) : List Seat → Bool
+  | [] => false
+  | seat :: rest => (!seat.life.isEnded && !before.all seat.apart) || clash (seat :: before) rest
+
+def fits (seats : List Seat) : Option PlanFault :=
+  if !seats.all (fun seat => seat.after.all fun name => seats.any (·.name == name)) then
+    some .unknownAfter
+  else if loops seats then some .loops
+  else if clash [] seats then some .collides
+  else none
 
 def covered (profiles : List Profile) (needs : List String) (profile : String) : Bool :=
   match profiles.find? (·.name == profile) with
@@ -232,7 +328,14 @@ def Seat.moved (seat : Seat) (spec : SeatSpec) (profiles : List Profile) : Seat 
       match seat.life with
       | .cast profile => if covered profiles spec.needs profile then Life.cast profile else .planned
       | life => life
-    { seat with thread := spec.thread, needs := spec.needs, pick := pick, life := life }
+    { seat with
+      thread := spec.thread
+      needs := spec.needs
+      after := spec.after
+      owns := spec.owns
+      check := spec.check
+      pick := pick
+      life := life }
 
 def Seat.woke (seat : Seat) : Except Why Seat :=
   match seat.life with
@@ -240,26 +343,38 @@ def Seat.woke (seat : Seat) : Except Why Seat :=
   | .active run => .ok { seat with life := .active run }
   | _ => .error .notLive
 
+def Seat.noted (usage : Option Nat) (seat : Seat) : Except Why Seat :=
+  match seat.woke with
+  | .ok woke => .ok { woke with spent := usage.getD woke.spent }
+  | .error why => .error why
+
 def Seat.spoke (seat : Seat) : Except Why Seat :=
   match seat.woke with
   | .ok woke => .ok { woke with said := woke.said + 1 }
   | .error why => .error why
 
-def Seat.spawned (profile : String) (seat : Seat) : Except Why Seat :=
+def Seat.spawned (profile : String) (finished : String → Bool) (broke : Bool) (seat : Seat) :
+    Except Why Seat :=
   match seat.life with
   | .planned => .error .notCast
   | .cast cast =>
     if cast != profile then .error .wrongProfile
+    else if !seat.after.all finished then .error .waits
+    else if broke then .error .spent
     else .ok { seat with life := .spawning { profile := profile } }
   | .spawning _ => .error .started
   | .active _ => .error .started
   | .ended _ => .error .ended
 
-def Seat.finished (how : Run → Ended) (seat : Seat) : Except Why Seat :=
+def Seat.finished (how : Run → Ended) (usage : Option Nat) (seat : Seat) : Except Why Seat :=
   match seat.life with
-  | .spawning run => .ok { seat with life := .ended (how run) }
-  | .active run => .ok { seat with life := .ended (how run) }
+  | .spawning run => .ok { seat with life := .ended (how run), spent := usage.getD seat.spent }
+  | .active run => .ok { seat with life := .ended (how run), spent := usage.getD seat.spent }
   | _ => .error .notLive
+
+def Seat.concluded (check : Option Bool) (usage : Option Nat) (seat : Seat) : Except Why Seat :=
+  if seat.life.live && seat.check && check != some true then .error .unchecked
+  else seat.finished (fun run => .done run (check == some true)) usage
 
 def Seat.cancelled (seat : Seat) : Except Why Seat :=
   match seat.life with
@@ -300,8 +415,19 @@ def reseat (profiles : List Profile) : List SeatSpec → List Seat → List Seat
 def Open.find (o : Open) (name : String) : Option Seat :=
   o.seats.find? (·.name == name)
 
-def Open.begin (plan : Plan) : Open :=
-  { threads := plan.threads, seats := plan.seats.map Seat.planned, profiles := [], posts := 0 }
+def Open.begin (plan : Plan) : Except Why Open :=
+  let seats := plan.seats.map Seat.planned
+  match fits seats with
+  | some fault => .error (.plan fault)
+  | none =>
+    .ok
+      { threads := plan.threads
+        seats := seats
+        profiles := []
+        decisions := []
+        budget := 0
+        lead := 0
+        posts := 0 }
 
 def Open.touch (o : Open) (name : String) (f : Seat → Except Why Seat) : Except Why Open :=
   match updateFirst name f o.seats with
@@ -323,7 +449,10 @@ def Open.replan (o : Open) (plan : Plan) : Except Why Open :=
     if o.stranded plan then .error (.plan .strands)
     else
       let (seated, left) := reseat o.profiles plan.seats o.seats
-      .ok { o with threads := plan.threads, seats := seated ++ left.filter (·.life.started) }
+      let seats := seated ++ left.filter (·.life.started)
+      match fits seats with
+      | some fault => .error (.plan fault)
+      | none => .ok { o with threads := plan.threads, seats := seats }
 
 def duplicateProfile : List Profile → Bool
   | [] => false
@@ -360,17 +489,30 @@ def Open.castFault (o : Open) (entry : String × String) : Option Why :=
       | none => some .unknownProfile
       | some profile => if profile.covers seat.needs then none else some .missingTool
 
-def Open.confirm (o : Open) (cast : List (String × String)) : Except Why Open :=
-  if cast.isEmpty then .error .nothing
+def Open.confirm (o : Open) (cast : List (String × String)) (budget : Option Nat) :
+    Except Why Open :=
+  if cast.isEmpty && budget.isNone then .error .nothing
   else
     match cast.findSome? o.castFault with
     | some why => .error why
     | none =>
       .ok { o with
+        budget := budget.getD o.budget
         seats := o.seats.map fun seat =>
           match cast.lookup seat.name with
           | some profile => { seat with life := .cast profile }
           | none => seat }
+
+def Open.finished (o : Open) (name : String) : Bool :=
+  match o.find name with
+  | some seat => seat.life.isDone
+  | none => false
+
+def Open.spent (o : Open) : Nat :=
+  o.seats.foldl (fun sum seat => sum + seat.spent) o.lead
+
+def Open.broke (o : Open) : Bool :=
+  0 < o.budget && o.budget ≤ o.spent
 
 def Open.reaches (o : Open) : Actor → Bool
   | .seat name => (o.find name).isSome
@@ -386,21 +528,50 @@ def Open.post (o : Open) (sender receiver : Actor) : Except Why Open :=
     | _ => .ok { o with posts := o.posts + 1 }
   else .error .unknownSeat
 
+def Open.decided (o : Open) (key : String) : Open :=
+  { o with decisions := if o.decisions.contains key then o.decisions else o.decisions ++ [key] }
+
+def Open.decide (o : Open) (sender : Actor) (key : String) (said : Bool) : Except Why Open :=
+  if !named key then .error .badKey
+  else if !said then .error .nothing
+  else
+    match sender with
+    | .seat name =>
+      match o.touch name Seat.woke with
+      | .ok o' => .ok (o'.decided key)
+      | .error why => .error why
+    | _ => .ok (o.decided key)
+
+def Seat.settled (seat : Seat) : Settled :=
+  { name := seat.name
+    thread := seat.thread
+    after := seat.after
+    owns := seat.owns
+    check := seat.check
+    said := seat.said
+    spent := seat.spent
+    how := seat.life.settle }
+
 def Open.close (o : Open) : Closed :=
-  { threads := o.threads, posts := o.posts,
-    seats := o.seats.map fun seat =>
-      { name := seat.name, thread := seat.thread, said := seat.said, how := seat.life.settle } }
+  { threads := o.threads
+    decisions := o.decisions
+    budget := o.budget
+    lead := o.lead
+    posts := o.posts
+    seats := o.seats.map Seat.settled }
 
 def Open.apply (o : Open) (line : Line) : Except Why Open :=
   match line.actor, line.event with
   | .coordinator, .plan plan => o.replan plan
   | .coordinator, .offer offer => o.offer offer
-  | .user, .confirm cast => o.confirm cast
-  | .coordinator, .spawn seat profile => o.touch seat (Seat.spawned profile)
-  | .seat name, .note => o.touch name Seat.woke
+  | .user, .confirm cast budget => o.confirm cast budget
+  | .coordinator, .spawn seat profile => o.touch seat (Seat.spawned profile o.finished o.broke)
+  | .seat name, .note usage => o.touch name (Seat.noted usage)
+  | .coordinator, .note usage => .ok { o with lead := usage.getD o.lead }
   | sender, .post to => o.post sender to
-  | .seat name, .done => o.touch name (Seat.finished .done)
-  | .seat name, .fail => o.touch name (Seat.finished .failed)
+  | sender, .decide key said => o.decide sender key said
+  | .seat name, .done check usage => o.touch name (Seat.concluded check usage)
+  | .seat name, .fail usage => o.touch name (Seat.finished .failed usage)
   | .user, .cancel seat => o.touch seat Seat.cancelled
   | .coordinator, .cancel seat => o.touch seat Seat.cancelled
   | _, _ => .error .actor
@@ -413,7 +584,10 @@ def Swarm.apply : Swarm → Line → Except Why Swarm
       if line.actor = .coordinator then
         match plan.fault with
         | some fault => .error (.plan fault)
-        | none => .ok (.opened (Open.begin plan))
+        | none =>
+          match Open.begin plan with
+          | .ok o => .ok (.opened o)
+          | .error why => .error why
       else .error .actor
     | _ => .error .notOpen
   | .opened o, line =>
