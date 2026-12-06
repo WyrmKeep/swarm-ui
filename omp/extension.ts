@@ -3,16 +3,22 @@ import {
 	appendFileSync,
 	closeSync,
 	existsSync,
+	fstatSync,
 	openSync,
 	readSync,
+	realpathSync,
 	statSync,
 	watch,
 	writeSync,
 	type FSWatcher,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { briefed, type Item, itemsOf } from "./brief";
+import { type Broker, brokerRoot, isSeat, serve, socketPath } from "./broker";
+import { list, real } from "./disk";
 import { confirms, type Holding, reaches, targets, trespass, typesFromCode, typesFromShell } from "./guard";
+import { BWRAP, fits, jailed, PROBE, shares, swarmHome, ternSockets } from "./jail";
 import {
 	cancel,
 	COORDINATOR,
@@ -39,6 +45,7 @@ const BIN = process.env.SWARM_BIN ?? (existsSync(BUILT) ? BUILT : "swarm");
 const MAIN = "main";
 const DEFAULT_PROFILE = "task";
 const TASK_TOOL = "task";
+const BASH_TOOL = "bash";
 const SHELL_TOOLS: Record<string, true> = { bash: true, eval: true };
 const FILE_TOOLS: Record<string, true> = { write: true, edit: true };
 const LEADERS: Record<string, true> = { [USER]: true, [COORDINATOR]: true };
@@ -51,6 +58,7 @@ const BRIEFS_KEPT = 32;
 const CHECK_FAILED = 4;
 const SETTLE_MS = 20_000;
 const SEEK_MS = 30_000;
+const SCAN_MS = 5_000;
 const PREFLIGHT = "pre-flight";
 const RESUME_TYPE = "swarm-resume";
 const PLAN = /\bswarm\b[^\n;&|]*\bplan\b/;
@@ -77,6 +85,12 @@ const NOT_RECORDED = "The result could not be recorded.";
 const FINISHED = "Finished.";
 const CARRY_ON =
 	"A swarm is open in this folder and you are its coordinator now. Read skill://swarm and carry on from where it stands.";
+const JAIL = "SWARM_JAIL";
+const JAIL_ON = "1";
+const NO_JAIL = "SWARM_JAIL=1 is set, but bubblewrap does not run here, so seats run without the jail.";
+const NOT_JAILED = "The jail could not start for this seat.";
+const TOO_LONG =
+	"The jail passes a shell command as one argument, and Linux caps one argument at 128 KiB. Write the long text to a file with the `write` tool and run the file.";
 
 type Running = { seat: string; said: string; doing: string; spent: Usage; checked: boolean };
 type Bus = { on(name: string, handler: (event: unknown) => void): unknown };
@@ -115,6 +129,9 @@ const briefs = new Map<string, Item[]>();
 const jobs = new Map<string, Running>();
 const seated = new Map<string, string>();
 const closing = new Map<string, Promise<void>>();
+const brokers = new Map<string, Broker>();
+const jail = { probed: undefined as Promise<boolean> | undefined };
+const scanned = { at: 0, found: [] as string[] };
 const lead = { spent: NO_USAGE, doing: "", sought: 0 };
 const snapshot = {
 	now: undefined as Standing | undefined,
@@ -164,6 +181,8 @@ const detach = () => {
 	Object.assign(lead, { spent: NO_USAGE, doing: "" });
 	snapshot.now = undefined;
 	jobs.clear();
+	for (const broker of brokers.values()) broker.close();
+	brokers.clear();
 };
 
 const append = (entry: Line) => {
@@ -175,7 +194,28 @@ const append = (entry: Line) => {
 	}
 };
 
+const put = (bytes: Buffer): number => {
+	if (tape.fd < 0) throw new Error("The swarm is not open here.");
+	if (writeSync(tape.fd, bytes) !== bytes.length) throw new Error("The tape took only part of the line.");
+	return fstatSync(tape.fd).size;
+};
+
+const unshelter = (seat: string) => {
+	brokers.get(seat)?.close();
+	brokers.delete(seat);
+};
+
+const seatOf = (id: string): string => jobs.get(id)?.seat ?? id.split(".")[0];
+
+const hiddenSockets = (): string[] => {
+	if (Date.now() - scanned.at > SCAN_MS) {
+		Object.assign(scanned, { at: Date.now(), found: ternSockets(process.env, tmpdir(), list) });
+	}
+	return scanned.found.filter(path => existsSync(path));
+};
+
 const stop = (seat: string) => {
+	unshelter(seat);
 	for (const [job, running] of jobs) {
 		if (running.seat !== seat) continue;
 		jobs.delete(job);
@@ -220,6 +260,55 @@ export default function swarm(pi: ExtensionAPI) {
 		} catch (error) {
 			return { code: 1, out: "", err: String(error) };
 		}
+	};
+
+	const seek = async () => {
+		if (host || Date.now() - lead.sought <= SEEK_MS) return;
+		lead.sought = Date.now();
+		await attach();
+	};
+
+	const bubblewrap = async () => {
+		try {
+			const result = await pi.exec(BWRAP, PROBE, {});
+			return { code: result.code ?? 1, err: String(result.stderr ?? "") };
+		} catch (error) {
+			return { code: 1, err: String(error) };
+		}
+	};
+
+	const jailing = (): Promise<boolean> => {
+		if (process.env[JAIL] !== JAIL_ON) return Promise.resolve(false);
+		jail.probed ??= bubblewrap().then(probe => {
+			if (probe.code !== 0) host?.ui.notify(`${NO_JAIL} ${probe.err.trim()}`, "warning");
+			return probe.code === 0;
+		});
+		return jail.probed;
+	};
+
+	const cage = async (id: string, input: Record<string, unknown>, ctx: Host) => {
+		const command = input.command;
+		const seat = seatOf(id);
+		const where = real(tape.path);
+		const jailable = process.env[JAIL] === JAIL_ON && typeof command === "string" && isSeat(seat);
+		if (!jailable || where === undefined) return undefined;
+		const root = brokerRoot(process.env);
+		const socket = socketPath(root, where, seat);
+		if (!existsSync(socket)) return undefined;
+		if (!fits(command)) return { block: true, reason: TOO_LONG };
+		await snapshot.reading;
+		const cwd = ctx.cwd ?? process.cwd();
+		const home = real(swarmHome(process.env));
+		const cell = {
+			seat,
+			cwd,
+			frozen: home === undefined ? [where] : [home, where],
+			...shares(seat, cwd, snapshot.now?.seats ?? [], real),
+			sockets: root,
+			socket,
+			hidden: hiddenSockets(),
+		};
+		return { input: { ...input, command: jailed(command, cell) } };
 	};
 
 	const standing = async (): Promise<Standing | undefined> => {
@@ -374,6 +463,7 @@ export default function swarm(pi: ExtensionAPI) {
 			const running = jobs.get(event?.id ?? "");
 			if (!running || !event.id || !ENDINGS[event.status ?? ""]) return;
 			jobs.delete(event.id);
+			unshelter(running.seat);
 			log({ op: "exit", seat: running.seat, how: event.status });
 			if (event.status === "completed") {
 				const settled = finish(running)
@@ -418,6 +508,7 @@ export default function swarm(pi: ExtensionAPI) {
 		if (ctx.agent?.kind !== MAIN) return;
 		detach();
 		seated.clear();
+		jail.probed = undefined;
 	});
 
 	pi.on("session_compact", async (_event: unknown, ctx: Host) => {
@@ -458,6 +549,7 @@ export default function swarm(pi: ExtensionAPI) {
 			if (briefs.size > BRIEFS_KEPT) briefs.delete(briefs.keys().next().value as string);
 			return orders(input);
 		}
+		if (!main && (SHELL_TOOLS[tool] || FILE_TOOLS[tool])) await seek();
 		const command = String(input.command ?? input.code ?? "");
 		if (SHELL_TOOLS[tool] && confirms(command) && (await open())) return { block: true, reason: ONLY_THE_USER };
 		if (SHELL_TOOLS[tool] && reaches(command, tape.path)) return { block: true, reason: NOT_THE_TAPE };
@@ -469,15 +561,12 @@ export default function swarm(pi: ExtensionAPI) {
 		if (aimed.some(target => touchesTape(target, ctx.cwd ?? "."))) return { block: true, reason: NOT_THE_TAPE };
 		const id = ctx.agent?.id ?? "";
 		if (!main && aimed.length > 0) {
-			if (!host && Date.now() - lead.sought > SEEK_MS) {
-				lead.sought = Date.now();
-				await attach();
-			}
 			await snapshot.reading;
-			const seat = jobs.get(id)?.seat ?? id.split(".")[0];
+			const seat = seatOf(id);
 			const reason = trespass(seat, ctx.cwd ?? ".", aimed, snapshot.now?.seats ?? []);
 			if (reason) return { block: true, reason };
 		}
+		if (tool === BASH_TOOL && !main) return cage(id, input, ctx);
 		const target = String(input.path ?? "");
 		const peer = PEER.exec(target)?.[1];
 		if (tool === "write" && peer && (await open())) {
@@ -506,6 +595,15 @@ export default function swarm(pi: ExtensionAPI) {
 				block: true,
 				reason: `The swarm tape did not accept this spawn (${claim.err.trim() || "no reason given"}). While a swarm is open, every task is a planned seat on the profile the user confirmed: name the task after its seat and use that agent. \`swarm status\` shows the cast.`,
 			};
+		}
+		if (await jailing()) {
+			try {
+				brokers.set(seat, await serve(brokerRoot(process.env), realpathSync(tape.path), seat, put));
+			} catch (error) {
+				const reason = `${NOT_JAILED} ${String(error)}`;
+				append(fail(seat, reason));
+				return { block: true, reason };
+			}
 		}
 		const worker = String(event.spawnKey ?? seat);
 		const checked = Boolean(now?.seats?.find(held => held.name === seat)?.check);
