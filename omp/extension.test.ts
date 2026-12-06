@@ -1,9 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { execFile } from "node:child_process";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { brokerRoot, socketPath } from "./broker";
+import { list } from "./disk";
+import { argv, ternSockets } from "./jail";
 
 const dir = mkdtempSync(join(tmpdir(), "swarm-extension-"));
 const project = join(dir, "project");
@@ -19,7 +23,13 @@ const EXECUTABLE = 0o755;
 const OPS_OF_A_FINISHED_WORKER = 3;
 const PLAN_LINE = `${JSON.stringify({ t: 1, by: "coordinator", e: { plan: {} } })}\n`;
 
+const runtime = join(dir, "run");
+const swarmHome = join(dir, "home");
+const TOO_LONG_BYTES = 200_000;
 mkdirSync(project);
+mkdirSync(swarmHome);
+process.env.XDG_RUNTIME_DIR = runtime;
+process.env.SWARM_HOME = swarmHome;
 writeFileSync(
 	join(dir, "swarm"),
 	`#!/bin/sh
@@ -55,6 +65,7 @@ type ExecFailure = { stdout: string; stderr: string; code: number };
 
 const run = promisify(execFile);
 const verdict = (value: unknown): Verdict => value as Verdict;
+const bubblewrap = { code: 0, stderr: "", calls: 0 };
 
 const notices: string[] = [];
 const ui = { notify: (text: string) => notices.push(text) };
@@ -102,7 +113,7 @@ const state = (seats: Held[], over: Record<string, unknown> = {}) =>
 		}),
 	);
 
-const harness = (): Harness => {
+const harness = (factory: typeof swarm = swarm): Harness => {
 	const handlers = new Map<string, Handler[]>();
 	const bus = new Map<string, ((event: unknown) => void)[]>();
 	const commands = new Map<string, { handler: Command }>();
@@ -110,6 +121,10 @@ const harness = (): Harness => {
 	const posted: Harness["posted"] = [];
 	const pi = {
 		exec: async (command: string, args: string[], options: { cwd?: string }) => {
+			if (command === "bwrap") {
+				bubblewrap.calls += 1;
+				return { stdout: "", stderr: bubblewrap.stderr, code: bubblewrap.code };
+			}
 			try {
 				const { stdout, stderr } = await run(command, args, { cwd: options.cwd });
 				return { stdout, stderr, code: 0 };
@@ -124,7 +139,7 @@ const harness = (): Harness => {
 		sendUserMessage: (text: string) => sent.push(text),
 		sendMessage: (message: Record<string, unknown>, options: Record<string, unknown>) => posted.push({ message, options }),
 	};
-	swarm(pi as never);
+	factory(pi as never);
 	const fire = async (name: string, event: unknown, ctx: unknown = MAIN) => {
 		let result: unknown;
 		for (const handler of handlers.get(name) ?? []) result = (await handler(event, ctx)) ?? result;
@@ -141,6 +156,8 @@ let current: Harness | undefined;
 const begin = async (seats: Held[], over: Record<string, unknown> = {}) => {
 	await current?.fire("session_shutdown", {});
 	writeFileSync(tapePath, "");
+	writeFileSync(join(dir, "tape.path"), tapePath);
+	Object.assign(bubblewrap, { code: 0, stderr: "", calls: 0 });
 	writeFileSync(callsPath, "");
 	writeFileSync(join(dir, "spawn.code"), "0");
 	writeFileSync(join(dir, "done.code"), "0");
@@ -169,6 +186,8 @@ const said = (text: string, usage: Record<string, unknown>) => ({
 afterEach(async () => {
 	await current?.fire("session_shutdown", {});
 	current = undefined;
+	delete process.env.SWARM_JAIL;
+	process.env.XDG_RUNTIME_DIR = runtime;
 });
 
 test("the task call gets each seat's standing brief, and the Board keeps the coordinator's own words", async () => {
@@ -482,4 +501,230 @@ test("nothing is logged when SWARM_OPS is not set", async () => {
 	h.emit(LIFECYCLE, { id: "lexer", status: "completed" });
 	await until(() => lines().some(line => line.e.done));
 	expect(readFileSync(opsPath, "utf8")).toBe("");
+});
+
+const jailOn = () => {
+	process.env.SWARM_JAIL = "1";
+};
+
+const files = () => {
+	mkdirSync(join(project, "src", "parser"), { recursive: true });
+	writeFileSync(join(project, "src", "lexer.rs"), "");
+};
+
+const THREAD_MODULE = "./extension?thread";
+
+const bashCall = (h: Harness, id: string, command: string, extra: Record<string, unknown> = {}) =>
+	h.fire("tool_call", { toolName: "bash", toolCallId: "b", input: { command, ...extra } }, worker(id));
+
+const QUOTED_WORD = /'((?:[^']|'\\'')*)'/g;
+const wordsOf = (command: unknown): string[] =>
+	[...String(command).matchAll(QUOTED_WORD)].map(found => found[1].replaceAll("'\\''", "'"));
+const inputOf = (result: unknown) => (result as { input: Record<string, unknown> }).input;
+const socketOf = (name: string) => socketPath(brokerRoot(process.env), realpathSync(tapePath), name);
+
+const cellOf = (name: string, others: string[]) => ({
+	seat: name,
+	cwd: project,
+	frozen: [realpathSync(swarmHome), realpathSync(tapePath)],
+	others,
+	mine: [],
+	sockets: brokerRoot(process.env),
+	socket: socketOf(name),
+	hidden: ternSockets(process.env, tmpdir(), list),
+});
+
+const THREE = [seat("lexer", { owns: ["src/lexer.rs"] }), seat("parser", { owns: ["src/parser"] }), seat("docs", { stage: "done", owns: ["docs"] })];
+
+test("with SWARM_JAIL=1 a seat's shell call runs jailed, and its other fields are left alone", async () => {
+	jailOn();
+	files();
+	const h = await begin(THREE);
+	await start(h, "lexer");
+	const command = "cargo test 'x'\necho \"$HOME\" \\ $(date)";
+	const input = inputOf(await bashCall(h, "lexer", command, { timeout: 30, pty: false }));
+	expect(Object.keys(input)).toEqual(["command", "timeout", "pty"]);
+	expect([input.timeout, input.pty]).toEqual([30, false]);
+	expect(wordsOf(input.command)).toEqual(argv(command, cellOf("lexer", [join(realpathSync(project), "src", "parser")])));
+});
+
+test("a nested helper of a seat is jailed as that seat", async () => {
+	jailOn();
+	files();
+	const h = await begin(THREE);
+	await start(h, "lexer");
+	const input = inputOf(await bashCall(h, "lexer.helper", "ls"));
+	expect(wordsOf(input.command)).toContain(socketOf("lexer"));
+});
+
+test("the jail is off unless SWARM_JAIL is 1", async () => {
+	files();
+	for (const value of [undefined, "", "0", "true", "yes"]) {
+		const h = await begin(THREE);
+		if (value === undefined) delete process.env.SWARM_JAIL;
+		else process.env.SWARM_JAIL = value;
+		await start(h, "lexer");
+		expect(existsSync(socketOf("lexer"))).toBe(false);
+		expect(await bashCall(h, "lexer", "ls")).toBeUndefined();
+	}
+	expect(bubblewrap.calls).toBe(0);
+});
+
+test("the coordinator, the eval tool, other tools and agents that are not seats are not jailed", async () => {
+	jailOn();
+	files();
+	const h = await begin(THREE);
+	await start(h, "lexer");
+	expect(await h.fire("tool_call", { toolName: "bash", toolCallId: "b", input: { command: "ls" } })).toBeUndefined();
+	const eval_ = await h.fire("tool_call", { toolName: "eval", toolCallId: "e", input: { code: "1" } }, worker("lexer"));
+	expect(eval_).toBeUndefined();
+	const read = await h.fire("tool_call", { toolName: "read", toolCallId: "r", input: { path: "a" } }, worker("lexer"));
+	expect(read).toBeUndefined();
+	expect(await bashCall(h, "helper", "ls")).toBeUndefined();
+	expect(await bashCall(h, "parser", "ls")).toBeUndefined();
+});
+
+test("a seat that bears the coordinator's agent name does not jail the coordinator", async () => {
+	jailOn();
+	const h = await begin([seat("main")]);
+	await start(h, "main");
+	expect(existsSync(socketOf("main"))).toBe(true);
+	expect(await h.fire("tool_call", { toolName: "bash", toolCallId: "b", input: { command: "ls" } })).toBeUndefined();
+	expect(inputOf(await bashCall(h, "main", "ls")).command).toContain("bwrap");
+});
+
+test("a guard that blocks a seat's shell call still blocks it with the jail on", async () => {
+	jailOn();
+	const h = await begin([seat("lexer")], { phase: "pre-flight" });
+	await start(h, "lexer");
+	expect(verdict(await bashCall(h, "lexer", "tern send 5 keys y")).reason).toContain("Only the user presses the panel's keys");
+	expect(verdict(await bashCall(h, "lexer", `cat ${tapePath}`)).block).toBe(true);
+	expect(verdict(await bashCall(h, "lexer", "swarm confirm --all")).reason).toContain("Only the user confirms the cast");
+	expect(inputOf(await bashCall(h, "lexer", "ls")).command).toContain("bwrap");
+});
+
+test("a command too long to pass as one argument is refused, with the way out", async () => {
+	jailOn();
+	const h = await begin([seat("lexer")]);
+	await start(h, "lexer");
+	const refused = verdict(await bashCall(h, "lexer", "x".repeat(TOO_LONG_BYTES)));
+	expect(refused.block).toBe(true);
+	expect(refused.reason).toContain("`write` tool");
+});
+
+test("a seat's broker lives from its spawn to the end of its worker, and every broker goes with the session", async () => {
+	jailOn();
+	const h = await begin([seat("lexer"), seat("parser"), seat("emitter")]);
+	await start(h, "lexer");
+	await start(h, "parser");
+	await start(h, "emitter");
+	expect([socketOf("lexer"), socketOf("parser"), socketOf("emitter")].map(path => existsSync(path))).toEqual([true, true, true]);
+	h.emit(LIFECYCLE, { id: "lexer", status: "completed" });
+	expect(existsSync(socketOf("lexer"))).toBe(false);
+	expect(existsSync(socketOf("parser"))).toBe(true);
+	appendFileSync(tapePath, `${JSON.stringify({ t: 1, by: "coordinator", e: { cancel: { seat: "parser", reason: "no" } } })}\n`);
+	await until(() => !existsSync(socketOf("parser")));
+	expect(existsSync(socketOf("emitter"))).toBe(true);
+	await h.fire("session_shutdown", {});
+	expect(existsSync(socketOf("emitter"))).toBe(false);
+});
+
+test("every broker goes when the tape is detached for another one", async () => {
+	jailOn();
+	const h = await begin([seat("lexer"), seat("parser")]);
+	await start(h, "lexer");
+	await start(h, "parser");
+	const before = [socketOf("lexer"), socketOf("parser")];
+	const other = join(dir, "other.jsonl");
+	writeFileSync(other, "");
+	writeFileSync(join(dir, "tape.path"), other);
+	await h.fire("tool_result", { toolName: "bash", toolCallId: "b", input: { command: "swarm plan --new" } });
+	expect(before.map(path => existsSync(path))).toEqual([false, false]);
+});
+
+test("a spawn the tape rejects starts no broker", async () => {
+	jailOn();
+	const h = await begin([seat("lexer")]);
+	writeFileSync(join(dir, "spawn.code"), "2");
+	expect(verdict(await start(h, "lexer")).block).toBe(true);
+	expect(existsSync(socketOf("lexer"))).toBe(false);
+});
+
+const ask = async (socket: string, line: unknown) => {
+	const { promise, resolve } = Promise.withResolvers<string>();
+	const client = connect(socket);
+	let heard = "";
+	client.setEncoding("utf8");
+	client.on("data", chunk => {
+		heard += chunk;
+	});
+	client.on("close", () => resolve(heard));
+	client.write(`${JSON.stringify({ tape: tapePath, line })}\n`);
+	return JSON.parse(await promise) as { ok: boolean; end?: number; error?: string };
+};
+
+test("the seat's broker appends through the extension's own descriptor, as that seat only", async () => {
+	jailOn();
+	const h = await begin([seat("lexer"), seat("parser")]);
+	await start(h, "lexer");
+	const sent = await ask(socketOf("lexer"), { t: 7, by: "lexer", e: { note: { text: "Reading" } } });
+	expect(sent).toEqual({ ok: true, end: statSync(tapePath).size });
+	expect(lines().at(-1)).toEqual({ t: 7, by: "lexer", e: { note: { text: "Reading" } } });
+	const before = lines().length;
+	const forged = await ask(socketOf("lexer"), { t: 8, by: "parser", e: { note: { text: "Mine" } } });
+	expect(forged.ok).toBe(false);
+	expect(forged.error).toContain("writes as `lexer` only");
+	expect(lines()).toHaveLength(before);
+});
+
+test("a shell call of a seat is jailed in a worker thread that starts with no state of its own", async () => {
+	jailOn();
+	files();
+	const h = await begin(THREE);
+	await start(h, "lexer");
+	const threaded = harness((await import(THREAD_MODULE)).default);
+	const command = "cargo test";
+	const input = inputOf(await bashCall(threaded, "lexer", command));
+	expect(wordsOf(input.command)).toEqual(argv(command, cellOf("lexer", [join(realpathSync(project), "src", "parser")])));
+	expect(await bashCall(threaded, "parser", command)).toBeUndefined();
+	expect(await bashCall(threaded, "helper", command)).toBeUndefined();
+	await threaded.fire("session_shutdown", {});
+	expect(existsSync(socketOf("lexer"))).toBe(true);
+});
+
+test("when bubblewrap does not run, the user is told once and the seats run unjailed", async () => {
+	jailOn();
+	const h = await begin([seat("lexer"), seat("parser")]);
+	Object.assign(bubblewrap, { code: 1, stderr: "bwrap: No permissions to create new namespace\n" });
+	await start(h, "lexer");
+	await start(h, "parser");
+	expect(notices).toEqual([expect.stringContaining("bubblewrap does not run here")]);
+	expect(notices[0]).toContain("No permissions to create new namespace");
+	expect(bubblewrap.calls).toBe(1);
+	expect(existsSync(socketOf("lexer"))).toBe(false);
+	expect(await bashCall(h, "lexer", "ls")).toBeUndefined();
+	expect(lines().filter(line => line.e.fail)).toEqual([]);
+});
+
+test("bubblewrap is probed once for each session", async () => {
+	jailOn();
+	const h = await begin([seat("lexer"), seat("parser")]);
+	await start(h, "lexer");
+	await start(h, "parser");
+	expect(bubblewrap.calls).toBe(1);
+	const next = await begin([seat("lexer")]);
+	await start(next, "lexer");
+	expect(bubblewrap.calls).toBe(1);
+	expect(notices).toEqual([]);
+});
+
+test("when a seat's broker cannot start, its spawn is blocked and the seat fails", async () => {
+	jailOn();
+	const h = await begin([seat("lexer")]);
+	process.env.XDG_RUNTIME_DIR = join(dir, "tape.path", "run");
+	const refused = verdict(await start(h, "lexer"));
+	expect(refused.block).toBe(true);
+	expect(refused.reason).toContain("The jail could not start for this seat.");
+	expect(lines().filter(line => line.by === "lexer").map(line => Object.keys(line.e)[0])).toEqual(["fail"]);
+	expect(await bashCall(h, "lexer", "ls")).toBeUndefined();
 });

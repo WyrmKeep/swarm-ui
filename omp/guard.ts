@@ -35,6 +35,8 @@ const flat = (command: string): string => command.replace(QUOTING, "");
 
 export const confirms = (command: string): boolean => CONFIRM.test(flat(command));
 
+export const ended = (stage: string | undefined): boolean => ENDED[stage ?? ""] === true;
+
 export const reaches = (command: string, tape: string): boolean =>
 	tape.length > 0 && flat(command).replace(TAPE_FLAG, "").includes(tape);
 
@@ -130,7 +132,7 @@ export const trespass = (seat: string, project: string, paths: string[], seats: 
 			return `\`${shown}\` is outside the paths the seat \`${seat}\` owns: ${listed(owns)}. ${ASKING}`;
 		}
 		const holder = seats.find(
-			held => held.name !== seat && !ENDED[held.stage ?? ""] && (held.owns ?? []).some(owned => covers(owned, target)),
+			held => held.name !== seat && !ended(held.stage) && (held.owns ?? []).some(owned => covers(owned, target)),
 		);
 		if (holder) return `\`${shown}\` belongs to the seat \`${holder.name}\`. The seat \`${seat}\` owns no paths. ${ASKING}`;
 	}
