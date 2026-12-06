@@ -1,0 +1,155 @@
+use std::fmt::Write;
+
+use swarm_tape::{Ms, Phase, Stage, Swarm, ThreadState};
+
+pub const STALL_AFTER: Ms = 300_000;
+
+pub fn span(ms: Ms) -> String {
+    let secs = ms / 1000;
+    match secs {
+        0..60 => format!("{secs}s"),
+        60..3600 => format!("{}m {:02}s", secs / 60, secs % 60),
+        _ => format!("{}h {:02}m", secs / 3600, secs % 3600 / 60),
+    }
+}
+
+pub fn clock(ms: Ms) -> String {
+    let secs = libc::time_t::try_from(ms / 1000).unwrap_or(0);
+    let mut parts: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::localtime_r(&raw const secs, &raw mut parts) };
+    format!("{:02}:{:02}", parts.tm_hour, parts.tm_min)
+}
+
+pub fn phase_word(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Empty => "empty",
+        Phase::Planning => "planning",
+        Phase::Preflight => "pre-flight",
+        Phase::Spawning => "spawning",
+        Phase::Active => "active",
+        Phase::Stalled => "stalled",
+        Phase::Error => "error",
+        Phase::Complete => "complete",
+    }
+}
+
+pub fn stage_word(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Planned => "planned",
+        Stage::Cast => "cast",
+        Stage::Spawning => "spawning",
+        Stage::Active => "working",
+        Stage::Done => "done",
+        Stage::Failed => "failed",
+        Stage::Cancelled => "cancelled",
+    }
+}
+
+pub fn thread_word(state: ThreadState) -> &'static str {
+    match state {
+        ThreadState::Waiting => "waiting",
+        ThreadState::Moving => "moving",
+        ThreadState::Done => "done",
+        ThreadState::Failed => "failed",
+    }
+}
+
+pub fn headline(swarm: &Swarm, phase: Phase) -> String {
+    let tally = swarm.tally();
+    let seats = |count: u32| if count == 1 { "seat" } else { "seats" };
+    match phase {
+        Phase::Empty => "No swarm on this tape yet".to_owned(),
+        Phase::Planning => "The coordinator is planning the work".to_owned(),
+        Phase::Preflight => format!(
+            "{} {} wait for you to confirm a model",
+            tally.planned,
+            seats(tally.planned)
+        ),
+        Phase::Spawning => format!(
+            "Starting {} {}",
+            tally.cast + tally.spawning,
+            seats(tally.cast + tally.spawning)
+        ),
+        Phase::Active if tally.live() == 0 => {
+            format!(
+                "All {} {} ended; the coordinator is wrapping up",
+                tally.seats,
+                seats(tally.seats)
+            )
+        }
+        Phase::Active => format!(
+            "{} of {} {} done, {} working",
+            tally.done,
+            tally.seats,
+            seats(tally.seats),
+            tally.live()
+        ),
+        Phase::Stalled => "Nobody has written to the tape for a while".to_owned(),
+        Phase::Error => format!(
+            "{} {} failed and nothing is running",
+            tally.failed,
+            seats(tally.failed)
+        ),
+        Phase::Complete => format!(
+            "Closed with {} of {} {} done",
+            tally.done,
+            tally.seats,
+            seats(tally.seats)
+        ),
+    }
+}
+
+pub fn status(swarm: &Swarm, now: Ms, limit: Ms) -> String {
+    let phase = swarm.phase(now, limit);
+    let mut out = String::new();
+    let Some(goal) = swarm.goal() else {
+        return format!("{}\n", headline(swarm, phase));
+    };
+    let _ = writeln!(out, "{}", goal.title);
+    if !goal.line.is_empty() {
+        let _ = writeln!(out, "{}", goal.line);
+    }
+    let (opened, heard) = swarm.span().unwrap_or((now, now));
+    let _ = writeln!(
+        out,
+        "{} · {} · {} posts over {}",
+        phase_word(phase),
+        headline(swarm, phase),
+        swarm.posts(),
+        span(heard.saturating_sub(opened))
+    );
+    let _ = writeln!(out, "\nthreads");
+    for roll in swarm.rolls() {
+        let _ = writeln!(
+            out,
+            "  {:<12} {:<8} {}/{}  {}",
+            roll.thread.id,
+            thread_word(roll.state),
+            roll.tally.done,
+            roll.tally.seats,
+            roll.thread.title
+        );
+    }
+    let _ = writeln!(out, "\nseats");
+    for seat in swarm.seats() {
+        let model = seat.run().map_or("", |run| run.model.as_str());
+        let about = match seat.stage() {
+            Stage::Planned => seat
+                .pick()
+                .map_or_else(String::new, |pick| format!("offered {}", pick.profile)),
+            Stage::Active if seat.quiet(now, limit) => format!("quiet · {}", seat.doing()),
+            _ => seat.doing().to_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "  {:<16} {:<10} {:<9} {:<18} {:<22} {}",
+            seat.name(),
+            seat.thread(),
+            stage_word(seat.stage()),
+            seat.profile().unwrap_or("-"),
+            model,
+            about
+        );
+    }
+    out
+}
