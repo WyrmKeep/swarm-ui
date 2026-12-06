@@ -162,7 +162,9 @@ pub fn refusal(swarm: &Swarm, seat: &str, why: Why) -> Option<String> {
             let held = held_by(swarm, view);
             let waits = waits_for(swarm, view);
             Some(if held.is_empty() {
-                format!("{seat} still waits for: {waits}\n")
+                format!(
+                    "{seat} still waits for: {waits}\nRun `swarm wait --for ready {seat}`; it returns when {seat} can start.\n"
+                )
             } else {
                 format!(
                     "{seat} waits for: {waits}\n{held} ended without finishing, so {seat} cannot start: send a plan without it in `after`, or cancel {seat}.\n"

@@ -49,6 +49,8 @@ const TELLING = ["path", "command", "pattern", "query", "url", "code"];
 const NOTE_LIMIT = 80;
 const BRIEFS_KEPT = 32;
 const CHECK_FAILED = 4;
+const SETTLE_MS = 20_000;
+const SEEK_MS = 30_000;
 const PREFLIGHT = "pre-flight";
 const RESUME_TYPE = "swarm-resume";
 const PLAN = /\bswarm\b[^\n;&|]*\bplan\b/;
@@ -112,7 +114,8 @@ const tape = { path: "", fd: -1, read: 0, rest: "", watcher: undefined as FSWatc
 const briefs = new Map<string, Item[]>();
 const jobs = new Map<string, Running>();
 const seated = new Map<string, string>();
-const lead = { spent: NO_USAGE, doing: "" };
+const closing = new Map<string, Promise<void>>();
+const lead = { spent: NO_USAGE, doing: "", sought: 0 };
 const snapshot = {
 	now: undefined as Standing | undefined,
 	reading: Promise.resolve(undefined) as Promise<Standing | undefined>,
@@ -373,7 +376,10 @@ export default function swarm(pi: ExtensionAPI) {
 			jobs.delete(event.id);
 			log({ op: "exit", seat: running.seat, how: event.status });
 			if (event.status === "completed") {
-				void finish(running);
+				const settled = finish(running)
+					.catch(() => undefined)
+					.finally(() => closing.delete(running.seat));
+				closing.set(running.seat, settled);
 			} else if (event.status === "failed") {
 				append(fail(running.seat, running.said || "The worker failed.", running.spent));
 			} else {
@@ -461,10 +467,15 @@ export default function swarm(pi: ExtensionAPI) {
 		}
 		const aimed = FILE_TOOLS[tool] ? targets(input) : [];
 		if (aimed.some(target => touchesTape(target, ctx.cwd ?? "."))) return { block: true, reason: NOT_THE_TAPE };
-		const worker = main ? undefined : jobs.get(ctx.agent?.id ?? "")?.seat;
-		if (worker && aimed.length > 0) {
+		const id = ctx.agent?.id ?? "";
+		if (!main && aimed.length > 0) {
+			if (!host && Date.now() - lead.sought > SEEK_MS) {
+				lead.sought = Date.now();
+				await attach();
+			}
 			await snapshot.reading;
-			const reason = trespass(worker, ctx.cwd ?? ".", aimed, snapshot.now?.seats ?? []);
+			const seat = jobs.get(id)?.seat ?? id.split(".")[0];
+			const reason = trespass(seat, ctx.cwd ?? ".", aimed, snapshot.now?.seats ?? []);
 			if (reason) return { block: true, reason };
 		}
 		const target = String(input.path ?? "");
@@ -472,7 +483,7 @@ export default function swarm(pi: ExtensionAPI) {
 		if (tool === "write" && peer && (await open())) {
 			const seat = seated.get(peer);
 			if (seat && !jobs.has(peer)) return { block: true, reason: `The seat \`${seat}\` ${RUNS_ONCE}` };
-			const from = main ? COORDINATOR : (jobs.get(ctx.agent?.id ?? "")?.seat ?? "");
+			const from = main ? COORDINATOR : (jobs.get(id)?.seat ?? "");
 			const to = seat ?? COORDINATOR;
 			if (from && from !== to) append(post(from, to, String(input.content ?? "")));
 		}
@@ -487,6 +498,7 @@ export default function swarm(pi: ExtensionAPI) {
 		const agent = typeof event.agent === "string" ? event.agent : event.agent?.name;
 		const profile = String(agent ?? item.agent ?? DEFAULT_PROFILE);
 		const model = String(event.patterns?.[0] ?? event.modelRole ?? "");
+		if (closing.size > 0) await Promise.race([Promise.all([...closing.values()]), Bun.sleep(SETTLE_MS)]);
 		const claim = await run(["spawn", "--tape", tape.path, "--", seat, profile, model]);
 		log({ op: "claim", seat, profile, accepted: claim.code === 0 });
 		if (claim.code !== 0) {

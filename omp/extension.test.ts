@@ -31,7 +31,7 @@ case "$1" in
 	brief) echo "Brief for $5" ;;
 	resume) echo "Resume page" ;;
 	spawn) exit "$(cat "$dir/spawn.code")" ;;
-	done) cat "$dir/done.err" >&2; exit "$(cat "$dir/done.code")" ;;
+	done) sleep "$(cat "$dir/done.sleep")"; echo "recorded $*" >> "$dir/calls.log"; cat "$dir/done.err" >&2; exit "$(cat "$dir/done.code")" ;;
 esac
 `,
 );
@@ -145,6 +145,7 @@ const begin = async (seats: Held[], over: Record<string, unknown> = {}) => {
 	writeFileSync(join(dir, "spawn.code"), "0");
 	writeFileSync(join(dir, "done.code"), "0");
 	writeFileSync(join(dir, "done.err"), "");
+	writeFileSync(join(dir, "done.sleep"), "0");
 	delete process.env.SWARM_OPS;
 	notices.length = 0;
 	state(seats, over);
@@ -279,6 +280,27 @@ test("any other failure of swarm done becomes a fail that says the result was no
 		error: "The result could not be recorded. the tape rejected the line",
 		usage: { input: 0, output: 0, cache_read: 0, cache_write: 0, micros: 0 },
 	});
+});
+
+test("a spawn waits for the check of a seat that has just finished", async () => {
+	const h = await begin([seat("lexer", { check: "cargo test" }), seat("parser", { stage: "cast" })]);
+	await start(h, "lexer");
+	writeFileSync(join(dir, "done.sleep"), "0.3");
+	h.emit(LIFECYCLE, { id: "lexer", status: "completed" });
+	await start(h, "parser");
+	const order = calls().filter(call => call.includes("recorded ") || call.includes(" spawn "));
+	expect(order.map(call => (call.startsWith("recorded ") ? "recorded" : "spawn"))).toEqual(["spawn", "recorded", "spawn"]);
+});
+
+test("a subagent named like a seat is held to that seat's paths even when this process never spawned it", async () => {
+	const h = await begin([seat("lexer", { owns: ["src/lexer.rs"] }), seat("parser", { owns: ["src/parser/"] })]);
+	const edit = (id: string, path: string) =>
+		h.fire("tool_call", { toolName: "edit", input: { path } }, worker(id)).then(verdict);
+	expect((await edit("lexer", "src/parser/mod.rs")).reason).toContain("outside the paths the seat `lexer` owns");
+	expect(await edit("lexer", "src/lexer.rs")).toBeUndefined();
+	expect((await edit("lexer.helper", "src/parser/mod.rs")).block).toBe(true);
+	expect((await edit("stranger", "src/parser/mod.rs")).reason).toContain("belongs to the seat `parser`");
+	expect(await edit("stranger", "README.md")).toBeUndefined();
 });
 
 test("the coordinator's notes carry its usage on top of what the tape already holds", async () => {

@@ -43,7 +43,7 @@ fn check(seat: SeatView<'_>) -> Option<String> {
     let (name, command) = (seat.name(), seat.check());
     (!command.is_empty()).then(|| {
         format!(
-            "## Check\n\n`swarm check {name}` tries your check. `swarm done {name}` runs it and ends your seat only if it passes. The check is:\n\n```sh\n{command}\n```\n"
+            "## Check\n\nYour result is accepted only when this command exits 0 in the project folder:\n\n```sh\n{command}\n```\n\nRun `swarm check {name}` before you finish, and fix what it shows until it passes. If it cannot pass, say why in your final answer.\n"
         )
     })
 }

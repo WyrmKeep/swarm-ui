@@ -33,6 +33,8 @@ coordinator
                                           each profile gets its typical cost from past tapes
   swarm wait --for cast|settled|closed|budget
                                           block until the tape says so [--timeout SECONDS]
+  swarm wait --for ready SEAT             block until SEAT can start: it is cast and every seat
+                                          it is after is done; exit 2 if one of them never will be
   swarm spawn SEAT PROFILE [MODEL]        claim a seat; exit 0 only if the tape accepted it
   swarm post FROM TO BODY | -             a message on the board; - reads the body from stdin
   swarm decide FROM KEY TEXT | -          a decision every seat follows; the latest per KEY stands
@@ -69,7 +71,8 @@ always exits 0 once written.
 const WAIT_SECONDS: u64 = 600;
 const CHECK_SECONDS: u64 = 600;
 const MILLIS: u64 = 1000;
-const WAITS: [&str; 4] = ["cast", "settled", "closed", "budget"];
+const WAITS: [&str; 5] = ["cast", "settled", "closed", "budget", "ready"];
+const READY: &str = "ready";
 const CHECK_TOOL: &str = "check";
 const USAGE_SHAPE: &str =
     r#"{"input":1200,"output":300,"cache_read":0,"cache_write":0,"micros":4100}"#;
@@ -342,12 +345,31 @@ fn cast_lines(swarm: &Swarm) -> String {
         .collect()
 }
 
+fn never_ready(swarm: &Swarm, name: &str) -> Option<String> {
+    let Some(seat) = swarm.seat(name) else {
+        return Some(format!("no seat `{name}` in the plan"));
+    };
+    if !seat.stage().waits() {
+        return Some(format!("`{name}` has already started"));
+    }
+    swarm.held(seat).then(|| {
+        format!(
+            "{} ended without finishing, so `{name}` cannot start: send a plan without it in `after`, or cancel `{name}`",
+            text::held_by(swarm, seat)
+        )
+    })
+}
+
 fn wait(args: &Args) -> Outcome {
     let tape = tape(args)?;
     let goal = args.flag("for").unwrap_or(WAITS[0]);
     if !WAITS.contains(&goal) {
         return Err(format!("wait --for takes {}", WAITS.join(", ")));
     }
+    let seat = match goal {
+        READY => Some(need(args, 0, "SEAT")?),
+        _ => None,
+    };
     let reached = |swarm: &Swarm| {
         let tally = swarm.tally();
         match (goal, swarm) {
@@ -355,6 +377,9 @@ fn wait(args: &Args) -> Outcome {
             ("cast", Swarm::Open(_)) => tally.seats > 0 && tally.planned == 0,
             ("settled", Swarm::Open(_)) => tally.seats > 0 && tally.ended() == tally.seats,
             ("budget", Swarm::Open(_)) => !swarm.broke(),
+            (READY, Swarm::Open(_)) => seat
+                .and_then(|name| swarm.seat(name))
+                .is_some_and(|seat| swarm.ready(seat)),
             _ => false,
         }
     };
@@ -369,6 +394,10 @@ fn wait(args: &Args) -> Outcome {
         }
         if matches!(reel.live(), Swarm::Closed(_)) {
             eprintln!("the swarm closed before {goal}");
+            return Ok(ExitCode::from(REJECTED));
+        }
+        if let Some(never) = seat.and_then(|name| never_ready(reel.live(), name)) {
+            eprintln!("{never}");
             return Ok(ExitCode::from(REJECTED));
         }
         let left = until.saturating_duration_since(Instant::now());

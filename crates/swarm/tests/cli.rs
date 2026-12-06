@@ -32,6 +32,8 @@ const THREE: &str = r#"{"goal":{"title":"Cost three seats"},
  "seats":[{"name":"s1","thread":"t","task":"one"},{"name":"s2","thread":"t","task":"two"},
           {"name":"s3","thread":"t","task":"three"},{"name":"s4","thread":"t","task":"four"}]}"#;
 const REJECTED: i32 = 2;
+const TIMED_OUT: i32 = 3;
+const SETTLE_MS: u64 = 300;
 const CHECK_FAILED: i32 = 4;
 const SIGTERM: i32 = 15;
 const HANG: Duration = Duration::from_secs(4);
@@ -898,4 +900,42 @@ fn a_jailed_shell_hands_its_line_to_the_broker() {
     );
     assert_eq!(bench.status()["posts"], 1);
     assert_eq!(bench.status()["seats"][0]["stage"], "working");
+}
+
+#[test]
+fn wait_for_ready_returns_when_a_seat_can_start_and_gives_up_when_it_never_will() {
+    let bench = Bench::new("ready");
+    bench.cast(ORDERED, &["s1", "s2", "s3"]);
+    assert_eq!(bench.code(&["wait", "--for", "ready"]), 1);
+    assert_eq!(
+        bench.code(&["wait", "--for", "ready", "s2", "--timeout", "0"]),
+        TIMED_OUT
+    );
+    assert_eq!(bench.code(&["wait", "--for", "ready", "s1"]), 0);
+    bench.ok(&["spawn", "s1", "old"], "");
+    let (code, message) = bench.stderr(&["wait", "--for", "ready", "s1"]);
+    assert_eq!(code, REJECTED);
+    assert!(message.contains("`s1` has already started"), "{message}");
+    let started = Instant::now();
+    let mut waiter = bench
+        .command(&["wait", "--for", "ready", "s2"])
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("swarm");
+    std::thread::sleep(Duration::from_millis(SETTLE_MS));
+    assert!(waiter.try_wait().expect("poll").is_none());
+    bench.ok(&["done", "s1", "ok"], "");
+    assert!(waiter.wait().expect("wait").success());
+    assert!(started.elapsed() < HANG);
+    bench.ok(&["spawn", "s2", "old"], "");
+    bench.ok(&["fail", "s2", "broke"], "");
+    let (code, message) = bench.stderr(&["wait", "--for", "ready", "s3"]);
+    assert_eq!(code, REJECTED);
+    assert!(
+        message.contains("s2 (failed) ended without finishing, so `s3` cannot start"),
+        "{message}"
+    );
+    let (code, message) = bench.stderr(&["wait", "--for", "ready", "ghost"]);
+    assert_eq!(code, REJECTED);
+    assert!(message.contains("no seat `ghost`"), "{message}");
 }
