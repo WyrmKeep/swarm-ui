@@ -236,7 +236,9 @@ pub fn claim(tape: &Path, line: &Line) -> io::Result<(Reel, Verdict)> {
     let reel = Reel::from_bytes(&read_to(tape, end)?);
     let verdict = reel
         .rows()
-        .last()
+        .iter()
+        .rev()
+        .find(|row| row.line.as_ref() == Some(line))
         .map_or(Verdict::Garbled, |row| row.verdict);
     Ok((reel, verdict))
 }
