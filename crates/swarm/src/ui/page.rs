@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use swarm_tape::{Ended, Event, Line, Ms, Phase, SeatView, Stage, Swarm, ThreadState};
+use swarm_tape::{
+    Ended, Event, Line, Ms, Phase, Profile, SeatView, Stage, Swarm, ThreadRoll, ThreadState,
+    Typical, Usage,
+};
 use tern_sdk::ui::{
     self, AgentStats, AgentStatus, AgentTool, BadgeSpec, Bound, Column, Extent, Mark, MeterCell,
     Node, Noun, SelectOption, SparkCell, SplitDir, StatItem, Stick, TableRow, Text, TextAlign,
@@ -8,11 +11,23 @@ use tern_sdk::ui::{
 };
 use tern_sdk::{nodes, spans};
 
-use super::app::{App, Ask, BLOCK, Beat, Drawn, Lens, Msg, SPEEDS};
+use super::app::{App, Ask, BLOCK, Beat, Drawn, Lens, Msg, SPEEDS, budget_micros};
+use super::graph;
 use super::robot::{self, Pose};
 use crate::text;
 
-pub type Blobs = HashMap<Pose, (String, String)>;
+#[derive(Default)]
+pub struct Blobs {
+    pub poses: HashMap<Pose, (String, String)>,
+    pub graph: Option<Picture>,
+}
+
+pub struct Picture {
+    pub id: String,
+    pub width: f64,
+    pub height: f64,
+    pub alt: String,
+}
 
 const DETAIL_MIN: Bound = Bound::w(Extent::Ch(44.0));
 const DETAIL_MAX: Bound = Bound::w(Extent::Ch(60.0));
@@ -25,6 +40,16 @@ const MEMBERS: &str = "members";
 const SCREEN: Bound = Bound::h(Extent::Fraction(1.0));
 const SCREEN_KEY: &str = "screen";
 const CACHE_LIMIT: usize = 4096;
+const SIDE_BY_SIDE: u32 = 120;
+const DETAIL_COLS: f64 = 64.0;
+const FRAME_COLS: f64 = 10.0;
+const MIN_ROOM: f64 = 240.0;
+const MICROS_PER_DOLLAR: f64 = 1_000_000.0;
+const SHOWN_NAMES: usize = 2;
+const NO_ESTIMATE: &str = "no estimate";
+const OTHER_SEATS: &str = "Other seats";
+const MILLIS: Ms = 1000;
+const MINUTE: Ms = 60 * MILLIS;
 
 fn muted(text: impl Into<String>) -> ui::Span {
     ui::span(text).style("muted")
@@ -88,6 +113,254 @@ fn avatar(name: &str, status: Option<Tone>) -> Node<Msg> {
     avatar.into()
 }
 
+fn tinted(text: impl Into<String>, tone: Tone) -> BadgeSpec {
+    let mut badge = BadgeSpec::new(text);
+    badge.tone = Some(tone);
+    badge
+}
+
+fn names(list: &[&str]) -> String {
+    match list.split_at_checked(SHOWN_NAMES) {
+        Some((shown, rest)) if !rest.is_empty() => {
+            format!("{} +{}", shown.join(", "), rest.len())
+        }
+        _ => list.join(", "),
+    }
+}
+
+fn blockers<'a>(swarm: &'a Swarm, seat: SeatView<'a>) -> Vec<&'a str> {
+    swarm
+        .waits(seat)
+        .filter(|name| swarm.seat(name).is_none_or(|dep| dep.stage().ended()))
+        .collect()
+}
+
+fn starved(swarm: &Swarm) -> Vec<&str> {
+    if !swarm.broke() {
+        return Vec::new();
+    }
+    swarm
+        .seats()
+        .filter(|seat| seat.stage() == Stage::Cast)
+        .map(SeatView::name)
+        .collect()
+}
+
+fn headline(app: &App, phase: Phase) -> String {
+    let swarm = app.swarm();
+    let waiting = starved(swarm).len();
+    if phase == Phase::Stalled && waiting > 0 {
+        return format!(
+            "Budget reached; {waiting} {} to start",
+            if waiting == 1 {
+                "seat waits"
+            } else {
+                "seats wait"
+            }
+        );
+    }
+    text::headline(swarm, phase)
+}
+
+fn lasted(ms: Ms) -> String {
+    if ms < MILLIS {
+        format!("{ms}ms")
+    } else if ms < MINUTE {
+        format!("{:.1}s", ms as f64 / MILLIS as f64)
+    } else {
+        text::span(ms)
+    }
+}
+
+fn typical_of<'a>(swarm: &'a Swarm, profile: &str) -> Option<&'a Typical> {
+    swarm
+        .profiles()
+        .iter()
+        .find(|known| known.name == profile)?
+        .typical
+        .as_ref()
+}
+
+fn option_detail(profile: &Profile) -> String {
+    match &profile.typical {
+        Some(typical) => format!("{} · {}", profile.model, text::money(typical.micros)),
+        None => profile.model.clone(),
+    }
+}
+
+struct Estimate {
+    micros: u64,
+    with: usize,
+    without: usize,
+}
+
+fn estimate(app: &App) -> Estimate {
+    let swarm = app.swarm();
+    let mut total = Estimate {
+        micros: 0,
+        with: 0,
+        without: 0,
+    };
+    for seat in swarm.seats().filter(|seat| seat.stage() == Stage::Planned) {
+        let typical = app
+            .profile_for(seat.name())
+            .and_then(|name| typical_of(swarm, &name).copied());
+        match typical {
+            Some(typical) => {
+                total.micros = total.micros.saturating_add(typical.micros);
+                total.with += 1;
+            }
+            None => total.without += 1,
+        }
+    }
+    total
+}
+
+fn estimate_line(estimate: &Estimate) -> Text {
+    let seats = |count: usize| if count == 1 { "seat" } else { "seats" };
+    if estimate.with == 0 {
+        return muted("No cost estimate yet: none of these profiles has run a seat before").into();
+    }
+    let mut line = spans![
+        ui::span(format!("Typical cost {}", text::money(estimate.micros))).style("strong"),
+        muted(format!(" for {} {}", estimate.with, seats(estimate.with))),
+    ];
+    if estimate.without > 0 {
+        line.push(muted(format!(
+            " · {} {} no estimate",
+            estimate.without,
+            if estimate.without == 1 {
+                "seat has"
+            } else {
+                "seats have"
+            }
+        )));
+    }
+    line.into()
+}
+
+fn typical_text(typical: Option<&Typical>) -> Text {
+    match typical {
+        Some(typical) => {
+            let mut parts = vec![ui::span(text::money(typical.micros)).style("mono")];
+            if typical.seats > 0 {
+                parts.push(muted(format!(
+                    "  per seat, from {} past {}",
+                    typical.seats,
+                    if typical.seats == 1 { "seat" } else { "seats" }
+                )));
+            }
+            Text::from(parts)
+        }
+        None => Text::from(muted("no estimate for this profile yet")),
+    }
+}
+
+fn cost_cell(micros: u64) -> ui::Cell {
+    if micros == 0 {
+        ui::Cell::from(TextCell::new("—").tone(Tone::Muted))
+    } else {
+        ui::Cell::from(text::money(micros))
+    }
+}
+
+fn thread_meta(roll: &ThreadRoll<'_>) -> String {
+    let progress = format!("{} of {} done", roll.tally.done, roll.tally.seats);
+    if roll.micros == 0 {
+        progress
+    } else {
+        format!("{progress} · {}", text::money(roll.micros))
+    }
+}
+
+fn usage_items(usage: Usage) -> Vec<(&'static str, Text)> {
+    let mut items = Vec::new();
+    if usage.tokens() > 0 {
+        let cached = usage.cache_read.saturating_add(usage.cache_write);
+        let mut words = vec![
+            format!("{} in", text::tokens(usage.input)),
+            format!("{} out", text::tokens(usage.output)),
+        ];
+        if cached > 0 {
+            words.push(format!("{} cached", text::tokens(cached)));
+        }
+        items.push((
+            "Tokens",
+            Text::from(vec![
+                ui::span(text::tokens(usage.tokens())).style("mono"),
+                muted(format!("  {}", words.join(" · "))),
+            ]),
+        ));
+    }
+    if usage.micros > 0 {
+        items.push(("Cost", mono(text::money(usage.micros))));
+    }
+    items
+}
+
+fn working_tool(app: &App, doing: &str, tool: Option<&str>, heard: Option<Ms>) -> AgentTool {
+    let tool = tool.unwrap_or_default();
+    let intent = doing.strip_prefix(tool).map_or(doing, str::trim_start);
+    AgentTool {
+        name: tool.to_owned(),
+        intent: Some(intent.to_owned()),
+        age: heard
+            .filter(|_| app.ticking())
+            .and_then(|heard| i64::try_from(app.now().saturating_sub(heard)).ok()),
+    }
+}
+
+fn dependency_badge(swarm: &Swarm, seat: SeatView<'_>) -> Option<BadgeSpec> {
+    if !seat.stage().waits() {
+        return None;
+    }
+    if swarm.held(seat) {
+        return Some(tinted(
+            format!("held by {}", names(&blockers(swarm, seat))),
+            Tone::Warning,
+        ));
+    }
+    let waits: Vec<&str> = swarm.waits(seat).collect();
+    (!waits.is_empty()).then(|| tinted(format!("waits for {}", names(&waits)), Tone::Pending))
+}
+
+fn check_badge(seat: SeatView<'_>) -> Option<BadgeSpec> {
+    let checked = seat.checked()?;
+    Some(if checked.passed() {
+        tinted(format!("checked · {}", lasted(checked.ms)), Tone::Success)
+    } else {
+        tinted(format!("check failed (exit {})", checked.exit), Tone::Error)
+    })
+}
+
+fn after_text(swarm: &Swarm, seat: SeatView<'_>) -> Text {
+    let mut parts: Vec<ui::Span> = Vec::new();
+    for (at, name) in seat.after().iter().enumerate() {
+        if at > 0 {
+            parts.push(muted(", "));
+        }
+        parts.push(ui::span(name.clone()).style("mono"));
+        parts.push(match swarm.seat(name) {
+            Some(dep) => ui::span(format!(" {}", text::stage_word(dep.stage())))
+                .style(stage_style(dep.stage(), false)),
+            None => ui::span(" not on the plan").style("error"),
+        });
+    }
+    Text::from(parts)
+}
+
+fn check_text(seat: SeatView<'_>) -> Text {
+    let mut parts = vec![ui::span(seat.check()).style("mono")];
+    parts.push(match seat.checked() {
+        Some(done) if done.passed() => {
+            ui::span(format!("  passed in {}", lasted(done.ms))).style("success")
+        }
+        Some(done) => ui::span(format!("  failed, exit {}", done.exit)).style("error"),
+        None => muted("  not run yet"),
+    });
+    Text::from(parts)
+}
+
 pub fn view(app: &App, blobs: &Blobs) -> View<Msg> {
     let swarm = app.swarm();
     let phase = app.phase();
@@ -95,17 +368,19 @@ pub fn view(app: &App, blobs: &Blobs) -> View<Msg> {
     if !matches!(swarm, Swarm::Empty) {
         main.push(stats(app).key("stats").into());
         main.push(tabs(app).into());
+        main.extend(broke(app));
     }
     match (swarm, app.lens) {
         (Swarm::Empty, _) => main.push(nothing(app)),
         (_, Lens::Overview) => main.push(overview(app, phase)),
         (_, Lens::Board) => main.extend(board(app)),
         (_, Lens::Members) => main.push(members(app)),
+        (_, Lens::Graph) => main.push(graph_view(app, blobs)),
         (_, Lens::Tape) => main.push(tape(app)),
     }
     let mut dock: Vec<Node<Msg>> = Vec::new();
     if let Some(ask) = &app.ask {
-        dock.push(confirm_strip(ask).into());
+        dock.push(confirm_strip(app, ask).into());
     } else if phase == Phase::Preflight && app.can_act() {
         dock.push(cast_strip(app).into());
     } else if !app.live() && app.live_phase() == Phase::Preflight {
@@ -134,7 +409,7 @@ pub fn view(app: &App, blobs: &Blobs) -> View<Msg> {
 
 fn robot_node(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
     let (pose, tone) = Pose::of(phase);
-    let (body, light) = blobs.get(&pose).cloned().unwrap_or_default();
+    let (body, light) = blobs.poses.get(&pose).cloned().unwrap_or_default();
     let (width, height) = robot::side(pose.sprite().0).unwrap_or_default();
     let role = if app.still {
         format!("swarm.robot.{}", robot::STILL)
@@ -186,7 +461,7 @@ fn head(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
                     Tone::Success => "success",
                     _ => "muted",
                 }),
-                muted(format!("  {}", text::headline(swarm, phase))),
+                muted(format!("  {}", headline(app, phase))),
             ])
             .key("phase"),
         );
@@ -201,6 +476,16 @@ fn head(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
         .map(|badge| badge.key("live").into()),
     );
     if app.can_act() {
+        if !matches!(phase, Phase::Preflight | Phase::Planning) && starved(swarm).is_empty() {
+            end.push(
+                ui::button("Budget…")
+                    .key("budget")
+                    .variant("quiet")
+                    .keys(["b"])
+                    .on_click(Msg::AskBudget)
+                    .into(),
+            );
+        }
         end.push(
             ui::button("Close swarm…")
                 .key("close")
@@ -229,11 +514,6 @@ fn head(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
 fn stats(app: &App) -> ui::Stats<Msg> {
     let swarm = app.swarm();
     let tally = swarm.tally();
-    let rolls = swarm.rolls();
-    let open = rolls
-        .iter()
-        .filter(|roll| roll.state != ThreadState::Done)
-        .count();
     let (opened, heard) = swarm.span().unwrap_or_default();
     let running: Vec<&str> = swarm
         .seats()
@@ -260,10 +540,62 @@ fn stats(app: &App) -> ui::Stats<Msg> {
     ui::stats([
         done,
         working,
-        StatItem::new("Threads open", open.to_string()).sub(format!("of {}", rolls.len())),
+        spent(app),
         StatItem::new("Posts", swarm.posts().to_string())
             .sub(format!("over {}", text::span(heard.saturating_sub(opened)))),
     ])
+}
+
+fn spent(app: &App) -> StatItem {
+    let swarm = app.swarm();
+    let sub = match (app.budget_now(), app.wanted.is_some()) {
+        (0, _) => "no budget".to_owned(),
+        (budget, true) => format!("of {} once confirmed", text::money(budget)),
+        (budget, false) => format!("of {}", text::money(budget)),
+    };
+    let item = StatItem::new("Spent", text::money(swarm.spent())).sub(sub);
+    if swarm.broke() {
+        item.tone(Tone::Warning)
+    } else {
+        item
+    }
+}
+
+fn broke(app: &App) -> Option<Node<Msg>> {
+    let swarm = app.swarm();
+    let waiting = starved(swarm);
+    if waiting.is_empty() {
+        return None;
+    }
+    let mut card = ui::card()
+        .key("broke")
+        .tone(Tone::Warning)
+        .icon("gauge")
+        .head(format!(
+            "Budget reached: {} of {} spent",
+            text::money(swarm.spent()),
+            text::money(swarm.budget())
+        ))
+        .meta(format!(
+            "{} {} to start: {}",
+            waiting.len(),
+            if waiting.len() == 1 {
+                "seat waits"
+            } else {
+                "seats wait"
+            },
+            waiting.join(", ")
+        ));
+    if app.can_act() {
+        card = card.end(
+            ui::button("Raise budget…")
+                .key("raise")
+                .variant("primary")
+                .keys(["b"])
+                .on_click(Msg::AskBudget),
+        );
+    }
+    Some(card.into())
 }
 
 fn tabs(app: &App) -> ui::Tabs<Msg> {
@@ -281,6 +613,7 @@ fn tabs(app: &App) -> ui::Tabs<Msg> {
             Lens::Members.id(),
             spans!["Members ", count(swarm.seats().len() + 1)],
         )
+        .tab(Lens::Graph.id(), "Graph")
         .tab(Lens::Tape.id(), "Tape")
         .on_select(|id| Msg::Lens(id.to_owned()))
 }
@@ -360,6 +693,7 @@ fn banner(app: &App, phase: Phase) -> Option<Node<Msg>> {
             }
             card
         }
+        Phase::Stalled if !starved(swarm).is_empty() => return None,
         Phase::Stalled => {
             let quiet: Vec<String> = swarm
                 .seats()
@@ -421,13 +755,23 @@ fn cast(app: &App, phase: Phase) -> Node<Msg> {
         .col(Column::new("task", "Task").priority(3.0))
         .col(Column::new("needs", "Needs").mono(true).priority(2.0))
         .col(Column::new("profile", "Profile").priority(8.0))
-        .col(Column::new("model", "Model").mono(true).priority(5.0));
+        .col(Column::new("model", "Model").mono(true).priority(5.0))
+        .col(
+            Column::new("typical", "Typical cost")
+                .align(TextAlign::End)
+                .mono(true)
+                .priority(6.0),
+        );
     for seat in swarm.seats().filter(|seat| seat.stage() == Stage::Planned) {
         let chosen = app.profile_for(seat.name());
         let model = chosen
             .as_deref()
             .and_then(|name| swarm.profiles().iter().find(|profile| profile.name == name))
             .map_or("", |profile| profile.model.as_str());
+        let typical = chosen
+            .as_deref()
+            .and_then(|name| typical_of(swarm, name))
+            .copied();
         let changed = app.draft.contains_key(seat.name());
         table = table.row(
             TableRow::new(seat.name())
@@ -444,7 +788,14 @@ fn cast(app: &App, phase: Phase) -> Node<Msg> {
                         }
                     },
                 )
-                .cell("model", model),
+                .cell("model", model)
+                .cell(
+                    "typical",
+                    match typical {
+                        Some(typical) => ui::Cell::from(text::money(typical.micros)),
+                        None => ui::Cell::from(TextCell::new(NO_ESTIMATE).tone(Tone::Muted)),
+                    },
+                ),
         );
     }
     let about = ui::text(muted(if phase == Phase::Preflight {
@@ -453,11 +804,16 @@ fn cast(app: &App, phase: Phase) -> Node<Msg> {
         "The coordinator has not offered a profile for every seat yet."
     }))
     .key("about");
+    let mut top: Vec<Node<Msg>> = nodes![about];
+    if phase == Phase::Preflight {
+        top.push(ui::text(estimate_line(&estimate(app))).key("cost").into());
+    }
+    top.push(table.into());
     let detail = app
         .selection(Lens::Overview)
         .and_then(|name| swarm.seat(&name))
         .map(|seat| cast_card(app, seat));
-    beside("overview", nodes![about, table], detail)
+    beside("overview", top, detail)
 }
 
 fn cast_card(app: &App, seat: SeatView<'_>) -> ui::Card<Msg> {
@@ -480,7 +836,7 @@ fn cast_card(app: &App, seat: SeatView<'_>) -> ui::Card<Msg> {
     for profile in swarm.profiles() {
         select = select.option(
             SelectOption::new(profile.name.clone(), profile.name.clone())
-                .detail(profile.model.clone())
+                .detail(option_detail(profile))
                 .disabled(!eligible.contains(&profile.name.as_str())),
         );
     }
@@ -491,18 +847,24 @@ fn cast_card(app: &App, seat: SeatView<'_>) -> ui::Card<Msg> {
         .as_deref()
         .and_then(|name| swarm.profiles().iter().find(|profile| profile.name == name))
         .map_or("", |profile| profile.about.as_str());
-    let mut card = ui::card()
-        .icon("user")
-        .head(name)
-        .meta(seat.thread().to_owned())
-        .child(ui::kv().key("facts").item("Task", seat.task()).item(
+    let typical = chosen.as_deref().and_then(|name| typical_of(swarm, name));
+    let facts = ui::kv()
+        .key("facts")
+        .item("Task", seat.task())
+        .item(
             "Needs",
             if seat.needs().is_empty() {
                 Text::from(muted("no particular tool"))
             } else {
                 mono(seat.needs().join(" "))
             },
-        ))
+        )
+        .item("Typical cost", typical_text(typical));
+    let mut card = ui::card()
+        .icon("user")
+        .head(name)
+        .meta(seat.thread().to_owned())
+        .child(facts)
         .child(select)
         .child(ui::text(about).key("about").max(READING));
     if let Some(pick) = seat.pick() {
@@ -539,22 +901,43 @@ fn cast_strip(app: &App) -> ui::Card<Msg> {
         .collect();
     models.sort();
     models.dedup();
+    let budget = app.budget_now();
+    let over = budget > 0 && estimate(app).micros >= budget;
+    let limit = match budget {
+        0 => "No budget".to_owned(),
+        budget if over => format!(
+            "Budget {}, which the typical cost reaches",
+            text::money(budget)
+        ),
+        budget => format!("Budget {}", text::money(budget)),
+    };
     ui::card()
         .key("cast")
-        .tone(Tone::Pending)
+        .tone(if over { Tone::Warning } else { Tone::Pending })
         .head(format!(
             "Start {} {} on {}?",
             waiting.len(),
             if waiting.len() == 1 { "seat" } else { "seats" },
             models.join(", ")
         ))
-        .meta("Nothing spawns until you confirm")
+        .meta(format!("{limit} · Nothing spawns until you confirm"))
         .end(
-            ui::button("Confirm cast")
-                .key("go")
-                .variant("primary")
-                .keys(["enter"])
-                .on_click(Msg::Confirm),
+            ui::row()
+                .gap("sm")
+                .child(
+                    ui::button("Budget…")
+                        .key("budget")
+                        .variant("quiet")
+                        .keys(["b"])
+                        .on_click(Msg::AskBudget),
+                )
+                .child(
+                    ui::button("Confirm cast")
+                        .key("go")
+                        .variant("primary")
+                        .keys(["enter"])
+                        .on_click(Msg::Confirm),
+                ),
         )
 }
 
@@ -588,6 +971,12 @@ fn threads(app: &App, phase: Phase) -> Node<Msg> {
                 .align(TextAlign::End)
                 .mono(true)
                 .priority(8.0),
+        )
+        .col(
+            Column::new("spent", "Spent")
+                .align(TextAlign::End)
+                .mono(true)
+                .priority(6.0),
         )
         .col(Column::new("now", "Now").priority(2.0));
     for roll in &rolls {
@@ -623,12 +1012,14 @@ fn threads(app: &App, phase: Phase) -> Node<Msg> {
                     },
                 )
                 .cell("done", format!("{}/{}", roll.tally.done, roll.tally.seats))
+                .cell("spent", cost_cell(roll.micros))
                 .cell("now", Text::from(muted(now))),
         );
     }
     let mut list: Vec<Node<Msg>> = Vec::new();
     list.extend(banner(app, phase));
     list.push(table.into());
+    list.extend(decisions(app));
     let detail = app
         .selection(Lens::Overview)
         .and_then(|id| rolls.iter().find(|roll| roll.thread.id == id))
@@ -652,7 +1043,7 @@ fn threads(app: &App, phase: Phase) -> Node<Msg> {
             ui::card()
                 .icon("layers")
                 .head(roll.thread.title.clone())
-                .meta(format!("{} of {} done", roll.tally.done, roll.tally.seats))
+                .meta(thread_meta(roll))
                 .child(
                     ui::text(muted(roll.thread.goal.clone()))
                         .key("goal")
@@ -683,17 +1074,25 @@ fn what(line: &Line) -> (String, Option<&str>) {
             ),
             None,
         ),
-        Event::Confirm { cast, .. } => (
-            format!(
-                "{} confirmed {}",
-                line.by,
-                cast.iter()
-                    .map(|(seat, profile)| format!("{seat} on {profile}"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            None,
-        ),
+        Event::Confirm { cast, budget } => {
+            let seats = cast
+                .iter()
+                .map(|(seat, profile)| format!("{seat} on {profile}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let words = match (seats.is_empty(), budget) {
+                (false, None) => format!("confirmed {seats}"),
+                (false, Some(0)) => format!("confirmed {seats} with no budget"),
+                (false, Some(micros)) => format!(
+                    "confirmed {seats} with a budget of {}",
+                    text::money(*micros)
+                ),
+                (true, None) => "confirmed nothing".to_owned(),
+                (true, Some(0)) => "lifted the budget".to_owned(),
+                (true, Some(micros)) => format!("set the budget to {}", text::money(*micros)),
+            };
+            (format!("{} {words}", line.by), None)
+        }
         Event::Spawn {
             seat,
             profile,
@@ -714,26 +1113,76 @@ fn what(line: &Line) -> (String, Option<&str>) {
     }
 }
 
+fn decision_mark(key: &str) -> Node<Msg> {
+    ui::row()
+        .key("decision")
+        .gap("sm")
+        .align("center")
+        .child(ui::badge("Decision").tone(Tone::Accent))
+        .child(ui::text(mono(key)).key("key"))
+        .into()
+}
+
+fn decisions(app: &App) -> Option<Node<Msg>> {
+    let decided = app.swarm().decisions();
+    if decided.is_empty() {
+        return None;
+    }
+    let mut facts = ui::kv().key("facts");
+    for decision in decided {
+        facts = facts.item(
+            decision.key.as_str(),
+            spans![
+                ui::span(decision.text.clone()),
+                muted(format!("  {} · {}", decision.by, text::clock(decision.at))),
+            ],
+        );
+    }
+    Some(
+        ui::section()
+            .key("decisions")
+            .head(spans![
+                ui::span("Decisions"),
+                muted(format!("  {}", decided.len()))
+            ])
+            .prop("collapsible", true)
+            .child(facts)
+            .into(),
+    )
+}
+
 fn entry(beat: &Beat, line: &Line) -> Node<Msg> {
     let id = beat.row.to_string();
     let (title, body) = what(line);
-    if !matches!(line.e, Event::Post { .. }) {
-        let tail = body
-            .filter(|body| !body.is_empty())
-            .map_or_else(String::new, |body| format!(": {}", first_line(body)));
-        return Node::from(
-            ui::rule()
-                .key(id.clone())
-                .prop("variant", "note")
-                .prop("text", format!("{title}{tail}")),
-        );
-    }
-    Node::from(
+    let (author, time, lead) = match &line.e {
+        Event::Post { .. } => (
+            title,
+            format!("#{} · {}", beat.post, text::clock(line.t)),
+            None,
+        ),
+        Event::Decide { key, .. } => (
+            format!("{} decided", line.by),
+            format!("decision · {}", text::clock(line.t)),
+            Some(decision_mark(key)),
+        ),
+        _ => {
+            let tail = body
+                .filter(|body| !body.is_empty())
+                .map_or_else(String::new, |body| format!(": {}", first_line(body)));
+            return Node::from(
+                ui::rule()
+                    .key(id.clone())
+                    .prop("variant", "note")
+                    .prop("text", format!("{title}{tail}")),
+            );
+        }
+    };
+    let mut message = Node::from(
         ui::message()
             .key(id.clone())
             .prop("variant", "flat")
-            .prop("author", title)
-            .prop("time", format!("#{} · {}", beat.post, text::clock(line.t)))
+            .prop("author", author)
+            .prop("time", time)
             .prop(
                 "actions",
                 serde_json::json!([{
@@ -744,8 +1193,11 @@ fn entry(beat: &Beat, line: &Line) -> Node<Msg> {
             )
             .avatar(avatar(line.by.as_str(), None)),
     )
-    .on_action(SEEK, Msg::Open(Lens::Board, id))
-    .child(
+    .on_action(SEEK, Msg::Open(Lens::Board, id));
+    if let Some(lead) = lead {
+        message = message.child(lead);
+    }
+    message.child(
         ui::md(body.unwrap_or_default().to_owned())
             .key("body")
             .max(READING),
@@ -782,7 +1234,7 @@ fn board(app: &App) -> [Node<Msg>; 2] {
                 let Some(line) = rows[beat.row].applied() else {
                     continue;
                 };
-                if !app.everything && !matches!(line.e, Event::Post { .. }) {
+                if !app.everything && !matches!(line.e, Event::Post { .. } | Event::Decide { .. }) {
                     continue;
                 }
                 let node = entries
@@ -815,7 +1267,10 @@ fn board(app: &App) -> [Node<Msg>; 2] {
                 .key("quiet")
                 .prop("variant", "inline")
                 .prop("icon", "message")
-                .prop("text", "Briefs, questions and results land here.")
+                .prop(
+                    "text",
+                    "Briefs, questions, results and decisions land here.",
+                )
                 .into(),
         );
     }
@@ -825,7 +1280,7 @@ fn board(app: &App) -> [Node<Msg>; 2] {
         .align("center")
         .child(
             ui::text(muted(
-                "Oldest first. Enter on a post moves the playhead to it.",
+                "Oldest first. Enter on an entry moves the playhead to it.",
             ))
             .key("about"),
         )
@@ -838,7 +1293,7 @@ fn board(app: &App) -> [Node<Msg>; 2] {
                 } else {
                     "posts"
                 })
-                .tab("posts", "Posts")
+                .tab("posts", "Entries")
                 .tab("everything", "Everything")
                 .on_select(|id| Msg::Filter(id.to_owned())),
         );
@@ -847,7 +1302,7 @@ fn board(app: &App) -> [Node<Msg>; 2] {
         ui::scroll()
             .key(FEED)
             .stick(Stick::End)
-            .noun(Noun::Forms("post".into(), "posts".into()))
+            .noun(Noun::Forms("entry".into(), "entries".into()))
             .grow(1.0)
             .basis(0.0)
             .children(feed)
@@ -876,17 +1331,19 @@ pub fn anchor(app: &App) -> Option<String> {
                 None => format!("{page}.{MEMBERS}.{name}"),
             })
         }
-        Lens::Overview | Lens::Tape => None,
+        Lens::Overview | Lens::Graph | Lens::Tape => None,
     }
 }
 
-fn ran(app: &App, began: Ms, ended: Option<Ms>, calls: u64) -> AgentStats {
+fn ran(app: &App, began: Ms, ended: Option<Ms>, calls: u64, usage: Usage) -> AgentStats {
     let lasted = ended.unwrap_or_else(|| app.now()).saturating_sub(began);
     let ticking = ended.is_none() && app.ticking();
     AgentStats {
         tools: (calls > 0).then_some(calls),
         age: ticking.then(|| i64::try_from(lasted).ok()).flatten(),
         took: (!ticking).then_some(lasted),
+        tokens: (usage.tokens() > 0).then(|| usage.tokens()),
+        cost: (usage.micros > 0).then(|| usage.micros as f64 / MICROS_PER_DOLLAR),
         ..AgentStats::default()
     }
 }
@@ -902,21 +1359,34 @@ fn coordinator_row(app: &App, picked: bool, unfolded: bool) -> Node<Msg> {
         (Swarm::Open(_), _) => AgentStatus::Running,
         (Swarm::Empty, _) => AgentStatus::Pending,
     };
+    let running = matches!(status, AgentStatus::Running);
     let closed = matches!(swarm, Swarm::Closed(_));
     let mut row = ui::agent(swarm_tape::COORDINATOR)
         .key(swarm_tape::COORDINATOR)
-        .task(text::headline(swarm, phase))
+        .task(headline(app, phase))
         .status(status)
         .collapsible(true)
         .collapsed(!unfolded)
         .on_toggle(|collapsed| Msg::Fold(swarm_tape::COORDINATOR.to_owned(), collapsed));
     if let Some((opened, heard)) = swarm.span() {
-        row = row.stats(ran(app, opened, closed.then_some(heard), 0));
+        row = row.stats(ran(app, opened, closed.then_some(heard), 0, swarm.lead()));
+    }
+    if running && let Some((note, tool, heard)) = app.last_note(swarm_tape::COORDINATOR) {
+        row = row.tool(working_tool(app, note, tool, Some(heard)));
     }
     if picked {
         row = row.mark(Mark::Pick);
     }
     if unfolded {
+        let mut facts = ui::kv().key("facts");
+        let items = usage_items(swarm.lead());
+        let any = !items.is_empty();
+        for (label, value) in items {
+            facts = facts.item(label, value);
+        }
+        if any {
+            row = row.child(facts);
+        }
         row = row.child(
             app.last_word(swarm_tape::COORDINATOR)
                 .and_then(|line| what(line).1)
@@ -931,6 +1401,7 @@ fn coordinator_row(app: &App, picked: bool, unfolded: bool) -> Node<Msg> {
 
 fn member_row(app: &App, seat: SeatView<'_>, picked: bool, unfolded: bool) -> Node<Msg> {
     let now = app.now();
+    let swarm = app.swarm();
     let stage = seat.stage();
     let quiet = seat.quiet(now, app.limit);
     let name = seat.name().to_owned();
@@ -948,6 +1419,8 @@ fn member_row(app: &App, seat: SeatView<'_>, picked: bool, unfolded: bool) -> No
         badge.tone = Some(Tone::Warning);
         badges.push(badge);
     }
+    badges.extend(dependency_badge(swarm, seat));
+    badges.extend(check_badge(seat));
     let toggled = name.clone();
     let mut row = ui::agent(name.clone())
         .key(name.clone())
@@ -967,22 +1440,15 @@ fn member_row(app: &App, seat: SeatView<'_>, picked: bool, unfolded: bool) -> No
     }
     if let Some(run) = seat.run() {
         let ended = seat.ended().map(|(at, _)| at);
-        row = row.stats(ran(app, run.at, ended, app.calls(&name)));
+        row = row.stats(ran(app, run.at, ended, app.calls(&name), seat.usage()));
     }
     if stage == Stage::Active && !seat.doing().is_empty() {
-        let tool = app.tool(&name).unwrap_or_default();
-        let intent = seat
-            .doing()
-            .strip_prefix(tool)
-            .map_or(seat.doing(), str::trim_start);
-        row = row.tool(AgentTool {
-            name: tool.to_owned(),
-            intent: Some(intent.to_owned()),
-            age: seat
-                .heard()
-                .filter(|_| app.ticking())
-                .and_then(|heard| i64::try_from(now.saturating_sub(heard)).ok()),
-        });
+        row = row.tool(working_tool(
+            app,
+            seat.doing(),
+            app.tool(&name),
+            seat.heard(),
+        ));
     }
     if picked {
         row = row.mark(Mark::Pick);
@@ -1010,6 +1476,19 @@ fn member_detail(app: &App, seat: SeatView<'_>) -> Vec<Node<Msg>> {
     }
     if let Some(run) = seat.run() {
         facts = facts.item("Model", mono(run.model.clone()));
+    }
+    let swarm = app.swarm();
+    if !seat.after().is_empty() {
+        facts = facts.item("After", after_text(swarm, seat));
+    }
+    if !seat.owns().is_empty() {
+        facts = facts.item("Owns", mono(seat.owns().join(" ")));
+    }
+    if !seat.check().is_empty() {
+        facts = facts.item("Check", check_text(seat));
+    }
+    for (label, value) in usage_items(seat.usage()) {
+        facts = facts.item(label, value);
     }
     if seat.said() > 0 {
         facts = facts.item("Posts", mono(seat.said().to_string()));
@@ -1143,6 +1622,130 @@ fn members(app: &App) -> Node<Msg> {
         .into()
 }
 
+fn room(app: &App) -> f64 {
+    let shared = if app.cols >= SIDE_BY_SIDE {
+        DETAIL_COLS
+    } else {
+        0.0
+    };
+    ((f64::from(app.cols) - shared - FRAME_COLS) * app.cell_w).max(MIN_ROOM)
+}
+
+fn look(swarm: &Swarm, seat: SeatView<'_>, now: Ms, limit: Ms) -> graph::Look {
+    let stage = seat.stage();
+    let quiet = seat.quiet(now, limit);
+    let held = swarm.held(seat);
+    let waits: Vec<&str> = swarm.waits(seat).collect();
+    let word = if held {
+        format!("held by {}", names(&blockers(swarm, seat)))
+    } else if stage.waits() && !waits.is_empty() {
+        format!("waits for {}", names(&waits))
+    } else if stage == Stage::Done && seat.checked().is_some_and(|done| done.passed()) {
+        "done · checked".to_owned()
+    } else if quiet {
+        "quiet".to_owned()
+    } else {
+        text::stage_word(stage).to_owned()
+    };
+    let micros = seat.usage().micros;
+    graph::Look {
+        tone: if held {
+            "warning"
+        } else {
+            stage_style(stage, quiet)
+        },
+        word,
+        cost: if micros > 0 {
+            text::money(micros)
+        } else {
+            String::new()
+        },
+        held,
+    }
+}
+
+pub fn drawing(app: &App) -> Option<graph::Drawing> {
+    let swarm = app.swarm();
+    if swarm.seats().len() == 0 {
+        return None;
+    }
+    let now = app.now();
+    let selected = app.selection(Lens::Graph);
+    Some(graph::draw(
+        swarm,
+        |seat| look(swarm, seat, now, app.limit),
+        selected.as_deref(),
+        room(app),
+        |at| {
+            swarm
+                .threads()
+                .get(at)
+                .map_or_else(|| OTHER_SEATS.to_owned(), |thread| thread.title.clone())
+        },
+    ))
+}
+
+fn graph_card(app: &App, seat: SeatView<'_>) -> ui::Card<Msg> {
+    let quiet = seat.quiet(app.now(), app.limit);
+    let name = seat.name().to_owned();
+    ui::card()
+        .icon("user")
+        .head(name.clone())
+        .meta(spans![
+            ui::span(text::stage_word(seat.stage())).style(stage_style(seat.stage(), quiet)),
+            muted(format!("  {}", app.thread_title(seat.thread()))),
+        ])
+        .children(member_detail(app, seat))
+        .child(
+            ui::row().key("open").child(
+                ui::button("Open in Members")
+                    .key("open")
+                    .variant("quiet")
+                    .size("sm")
+                    .keys(["enter"])
+                    .on_click(Msg::Open(Lens::Graph, name)),
+            ),
+        )
+}
+
+fn graph_view(app: &App, blobs: &Blobs) -> Node<Msg> {
+    let swarm = app.swarm();
+    let picture: Node<Msg> = match &blobs.graph {
+        Some(picture) => ui::image()
+            .key("picture")
+            .role(graph::ROLE)
+            .blob(picture.id.clone())
+            .alt(picture.alt.clone())
+            .w(picture.width)
+            .h(picture.height)
+            .into(),
+        None => ui::empty("No seats to draw yet")
+            .key("picture")
+            .prop("variant", "inline")
+            .prop("icon", "flow")
+            .prop(
+                "text",
+                "The graph appears once the coordinator has planned the seats.",
+            )
+            .into(),
+    };
+    let about = ui::text(muted(
+        "An arrow runs from a seat to the seats that wait for it. Dashed arrows are not done yet.",
+    ))
+    .key("about");
+    let list: Vec<Node<Msg>> = nodes![about, picture];
+    let detail = app
+        .selection(Lens::Graph)
+        .and_then(|name| swarm.seat(&name))
+        .map(|seat| graph_card(app, seat));
+    if app.cols >= SIDE_BY_SIDE {
+        return beside("graph", list, detail);
+    }
+    let mut parts = list;
+    parts.extend(detail.map(|card| Node::from(card.key("detail"))));
+    ui::col().key("graph").gap("lg").children(parts).into()
+}
+
 fn tape(app: &App) -> Node<Msg> {
     let swarm = app.swarm();
     let now = app.now();
@@ -1207,7 +1810,63 @@ fn tape(app: &App) -> Node<Msg> {
     beside("tape", nodes![table], Some(detail))
 }
 
-fn confirm_strip(ask: &Ask) -> ui::Card<Msg> {
+fn budget_strip(app: &App, entered: &str) -> ui::Card<Msg> {
+    let micros = budget_micros(entered);
+    let spent = app.swarm().spent();
+    let current = match app.budget_now() {
+        0 => "no budget".to_owned(),
+        budget => text::money(budget),
+    };
+    let label = if micros == 0 {
+        "Lift budget".to_owned()
+    } else {
+        format!("Set {}", text::money(micros))
+    };
+    let then = if micros == 0 {
+        "No limit: seats start as soon as they can."
+    } else if micros <= spent {
+        "That is already spent, so seats still waiting to start stay waiting."
+    } else {
+        "Seats keep starting until the swarm has spent this much."
+    };
+    ui::card()
+        .key("confirm")
+        .tone(Tone::Info)
+        .head("Set the budget")
+        .meta(format!("{} spent · {current} now", text::money(spent)))
+        .end(
+            ui::row()
+                .gap("sm")
+                .child(
+                    ui::button("Keep")
+                        .key("keep")
+                        .variant("quiet")
+                        .keys(["esc"])
+                        .on_click(Msg::No),
+                )
+                .child(
+                    ui::button(label)
+                        .key("go")
+                        .variant("primary")
+                        .keys(["enter"])
+                        .on_click(Msg::Yes),
+                ),
+        )
+        .child(
+            ui::input()
+                .key("budget")
+                .prefix("$")
+                .text(entered)
+                .cursor(entered.len())
+                .stepper(true)
+                .placeholder("no budget")
+                .on_action("inc", Msg::Step(true))
+                .on_action("dec", Msg::Step(false)),
+        )
+        .child(ui::text(then).key("then"))
+}
+
+fn confirm_strip(app: &App, ask: &Ask) -> ui::Card<Msg> {
     let (question, then, label) = match ask {
         Ask::Close => (
             "Close the swarm?".to_owned(),
@@ -1219,6 +1878,7 @@ fn confirm_strip(ask: &Ask) -> ui::Card<Msg> {
             "Its worker is stopped. A seat runs once; the coordinator can plan a new one.",
             "Cancel seat",
         ),
+        Ask::Budget(entered) => return budget_strip(app, entered),
     };
     ui::card()
         .key("confirm")
@@ -1261,6 +1921,7 @@ fn transport(app: &App) -> ui::Row<Msg> {
             "{} · {}",
             match &line.e {
                 Event::Post { .. } => format!("post #{}", found.post),
+                Event::Decide { key, .. } => format!("decision {key}"),
                 other => other.word().to_owned(),
             },
             text::clock(line.t)
@@ -1338,66 +1999,7 @@ fn transport(app: &App) -> ui::Row<Msg> {
 }
 
 fn legend(app: &App, phase: Phase) -> ui::Row<Msg> {
-    let key = |name: &str| ui::span(name).style("key");
-    let keys = if app.ask.is_some() {
-        spans![
-            key("enter"),
-            muted(" confirm  "),
-            key("esc"),
-            muted(" keep")
-        ]
-    } else if matches!(app.swarm(), Swarm::Empty) {
-        spans![key("d"), muted(" demo  "), key("q"), muted(" quit")]
-    } else if phase == Phase::Preflight && app.lens == Lens::Overview {
-        spans![
-            key("j"),
-            key("k"),
-            muted(" seat  "),
-            key("m"),
-            muted(" next profile  "),
-            key("enter"),
-            muted(" confirm cast  "),
-            key("tab"),
-            muted(" lenses  "),
-            key("q"),
-            muted(" quit"),
-        ]
-    } else if app.lens == Lens::Members {
-        spans![
-            key("tab"),
-            muted(" lenses  "),
-            key("j"),
-            key("k"),
-            muted(" move  "),
-            key("enter"),
-            muted(" open  "),
-            key("x"),
-            muted(" cancel seat  "),
-            key("space"),
-            muted(" play  "),
-            key("end"),
-            muted(" live  "),
-            key("q"),
-            muted(" quit"),
-        ]
-    } else {
-        spans![
-            key("tab"),
-            muted(" lenses  "),
-            key("j"),
-            key("k"),
-            muted(" move  "),
-            key("space"),
-            muted(" play  "),
-            key("left"),
-            key("right"),
-            muted(" step  "),
-            key("end"),
-            muted(" live  "),
-            key("q"),
-            muted(" quit"),
-        ]
-    };
+    let keys = hint_spans(&hints(app, phase));
     let rejected = app.reel.rejected();
     let note = if !app.note.is_empty() {
         app.note.clone()
@@ -1412,4 +2014,74 @@ fn legend(app: &App, phase: Phase) -> ui::Row<Msg> {
         .align("center")
         .child(ui::text(keys).key("keys"))
         .child(ui::text(muted(note)).key("note"))
+}
+
+type Hint = (&'static [&'static str], &'static str);
+
+const TAB: Hint = (&["tab"], "lenses");
+const MOVE: Hint = (&["j", "k"], "move");
+const SEAT: Hint = (&["j", "k"], "seat");
+const OPEN: Hint = (&["enter"], "open");
+const CANCEL_SEAT: Hint = (&["x"], "cancel seat");
+const BUDGET: Hint = (&["b"], "budget");
+const PLAY: Hint = (&["space"], "play");
+const STEP: Hint = (&["left", "right"], "step");
+const LIVE: Hint = (&["end"], "live");
+const QUIT: Hint = (&["q"], "quit");
+const CONFIRM: Hint = (&["enter"], "confirm");
+const KEEP: Hint = (&["esc"], "keep");
+const DEMO: Hint = (&["d"], "demo");
+const NEXT_PROFILE: Hint = (&["m"], "next profile");
+const CONFIRM_CAST: Hint = (&["enter"], "confirm cast");
+
+fn hints(app: &App, phase: Phase) -> Vec<Hint> {
+    match &app.ask {
+        Some(Ask::Budget(_)) => {
+            return vec![
+                (&["0-9"], "amount"),
+                (&["up", "down"], "step"),
+                (&["enter"], "set"),
+                KEEP,
+            ];
+        }
+        Some(Ask::Close | Ask::Cancel(_)) => return vec![CONFIRM, KEEP],
+        None if matches!(app.swarm(), Swarm::Empty) => return vec![DEMO, QUIT],
+        None => {}
+    }
+    let preflight = phase == Phase::Preflight && app.lens == Lens::Overview;
+    let mut hints: Vec<Hint> = Vec::new();
+    if preflight {
+        hints.extend([SEAT, NEXT_PROFILE]);
+    } else {
+        hints.push(TAB);
+        match app.lens {
+            Lens::Members => hints.extend([MOVE, OPEN, CANCEL_SEAT]),
+            Lens::Graph => hints.extend([SEAT, OPEN, CANCEL_SEAT]),
+            Lens::Overview | Lens::Board | Lens::Tape => hints.push(MOVE),
+        }
+    }
+    if app.can_act() && phase != Phase::Planning {
+        hints.push(BUDGET);
+    }
+    if preflight {
+        hints.extend([CONFIRM_CAST, TAB]);
+    } else {
+        hints.push(PLAY);
+        if !matches!(app.lens, Lens::Members | Lens::Graph) {
+            hints.push(STEP);
+        }
+        hints.push(LIVE);
+    }
+    hints.push(QUIT);
+    hints
+}
+
+fn hint_spans(hints: &[Hint]) -> Vec<ui::Span> {
+    let mut spans: Vec<ui::Span> = Vec::new();
+    for (at, (keys, word)) in hints.iter().enumerate() {
+        spans.extend(keys.iter().map(|name| ui::span(*name).style("key")));
+        let gap = if at + 1 == hints.len() { "" } else { "  " };
+        spans.push(muted(format!(" {word}{gap}")));
+    }
+    spans
 }
