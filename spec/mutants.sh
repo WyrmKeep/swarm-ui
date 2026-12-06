@@ -31,7 +31,7 @@ write_config() {
         echo "    Coordinator = coordinator"
         echo "    Nil = nil"
         echo "    AdversaryOn = TRUE"
-        echo "    FullAlphabet = FALSE"
+        echo "    FullAlphabet = ${alphabet:-TRUE}"
         echo "    ReaperStopsAllEnded = TRUE"
         echo "    OrderingOn = ${ordering:-FALSE}"
         echo "    ChecksOn = ${checks:-FALSE}"
@@ -105,9 +105,9 @@ mutant confirm-by-anyone SafetySpec "TypeOK" "ConfirmsOnlyByUser" \
     "Action property ConfirmsOnlyByUser is violated" -e 's/IF by = User \/\\ ConfirmValid(sw, e)/IF ConfirmValid(sw, e)/'
 mutant verify-ignored SafetySpec "TypeOK ProcessBackedBySpawn" "" \
     "Invariant ProcessBackedBySpawn is violated" -e 's/^    \/\\ IF disp\[d\].accepted$/    \/\\ IF TRUE/'
-mutant reaper-idle Spec "TypeOK" "EndedSeatProcessStops" \
+alphabet=FALSE mutant reaper-idle Spec "TypeOK" "EndedSeatProcessStops" \
     "Temporal properties were violated" -e 's/^    \/\\ Reapable(s)$/    \/\\ FALSE/'
-mutant reaper-unfair Spec "TypeOK" "EndedSeatProcessStops" \
+alphabet=FALSE mutant reaper-unfair Spec "TypeOK" "EndedSeatProcessStops" \
     "Temporal properties were violated" -e 's/^Fairness == .*$/Fairness == TRUE/'
 ordering=TRUE mutant spawn-ignores-after SafetySpec "TypeOK Order" "" \
     "Invariant Order is violated" \
@@ -129,6 +129,16 @@ budgets="{1}" mutant confirm-budget-by-anyone SafetySpec "TypeOK" "BudgetOnlyByU
     -e 's/IF by = User \/\\ ConfirmValid(sw, e)/IF (by = User \\\/ ~\\E s \\in Seats : e.cast[s] \/= Nil) \/\\ ConfirmValid(sw, e)/'
 keys="{k}" mutant decide-accepts-blank SafetySpec "TypeOK" "OnlyGoodDecisions" \
     "Action property OnlyGoodDecisions is violated" -e '/^ *\/\\ ~e.blank$/d'
+
+keys="{k}" mutant candidates-miss-decides SafetySpec "TypeOK CandidatesComplete" "" \
+    "Invariant CandidatesComplete is violated" \
+    -e 's/LinesOf(sw, "decide", GoodDecideEvents)/LinesOf(sw, "decide", {})/'
+mutant candidates-miss-seat-writers SafetySpec "TypeOK CandidatesComplete" "" \
+    "Invariant CandidatesComplete is violated" \
+    -e 's/^Eligible(sw, kind) == .*$/Eligible(sw, kind) == {a \\in Writers(kind) : a \\notin Seats}/'
+mutant candidates-miss-first-plan SafetySpec "TypeOK CandidatesComplete" "" \
+    "Invariant CandidatesComplete is violated" \
+    -e 's/\[\] sw.tag = "empty" -> LinesOf(sw, "plan", WellFormedPlanEvents)/[] sw.tag = "empty" -> {}/'
 
 echo "total $((SECONDS - all_started))s, $failures mutant(s) not caught"
 [ "$failures" -eq 0 ]

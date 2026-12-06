@@ -664,6 +664,7 @@ def config_text(tables, dispatchers):
     lines = ["SPECIFICATION TraceSpec", "CONSTANTS"]
     lines += [f"    {name} = {value}" for name, value in constants]
     lines.append("    Trace <- TraceLog")
+    lines.append("    Symmetry <- NoSymmetry")
     lines += ["INVARIANTS"] + [f"    {name}" for name in INVARIANTS]
     lines += ["PROPERTIES"] + [f"    {name}" for name in PROPERTIES]
     return "\n".join(lines) + "\n"

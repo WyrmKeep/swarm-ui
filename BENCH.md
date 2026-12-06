@@ -100,8 +100,8 @@ What the checks themselves take on this machine:
 
 | | Time |
 |---|---|
-| `./check.sh`, everything | 5 min 50 s |
-| of which TLC, 14 configurations and 3 traces | 5 min 18 s under load; `spec/TLA.md` has each |
+| `./check.sh`, everything | 2 min 47 s |
+| of which TLC, 15 configurations and 3 traces | 2 min 9 s; `spec/TLA.md` has each |
 | TLC fitting the real 91-line run to the model | 96 steps |
 | `cargo mutants -p swarm-tape` | 421 mutants on 8 jobs; not timed |
 | Each fuzz target | 5 min by choice: 145 thousand, 8.6 million and 329 thousand runs |
@@ -143,7 +143,7 @@ No frame was deferred. The robot draws nothing while still: it moves once when a
 - **The Board step is 0.54 ms, and its worst case is 1.0 ms.** The budget was 1 ms. 0.36 ms of it is `tern-sdk` reconciling about 100 message nodes that did not change. A smaller window would cut it further; a fix inside the SDK would cut it properly.
 - **Cold start is 0.25 ms above an empty process.** A static binary would remove the dynamic loader. Static glibc did not link on this machine, and musl's allocator would slow the fold, so it stays dynamic.
 - **Parsing is 90% of the fold.** `serde_json` allocates a `String` per field. Borrowing from the line would roughly halve it. At 450 ns a line it is inside the 1 µs budget, so it was left.
-- **The TLA+ model got slower to check.** `SwarmThreads` reaches the same 209 thousand states as before and takes two to three times as long (74 s against 28 s, the second on a busier machine), because each state now carries what a seat waits for, owns and has spent. The new rules are checked in three configurations of their own, with the others' new features switched off: the configurations that turned everything on at once were too slow to keep.
+- **The first version of the new TLA+ model took three times as long to check**, 5 min 18 s here and 33 minutes on a four-core CI runner. Two things cost the time: the adversary tried all 648 possible lines in every state, and the fit checks ran even where ordering and paths were switched off. The adversary now tries only lines that can be accepted and that change something, an invariant (`CandidatesComplete`) checks that this set leaves no accepted line out, and the total is 2 min 9 s. What is still true: with every new rule switched on at once, two seats did not finish in ten minutes. Each rule is checked with two seats in a configuration of its own, and all of them together with one seat.
 - **A seat that reports no usage counts as free.** The budget stops spawns on what the tape was told. A harness that reports nothing spends without limit.
 - **Tern's reduce-motion signal never arrives.** The panel honours it, and Tern 0.9 does not send it. `swarm ui --still` turns motion off by hand until it does.
 - **Frame cost in Tern was measured headless.** A real window on a real GPU was not profiled.
