@@ -7,6 +7,12 @@ pub const STALL_AFTER: Ms = 300_000;
 const MILLIS: Ms = 1000;
 const MINUTE: Ms = 60;
 const HOUR: Ms = 60 * MINUTE;
+const CENT: u64 = 10_000;
+const DOLLAR: u64 = 100 * CENT;
+const THOUSAND: u64 = 1000;
+const MILLION: u64 = THOUSAND * THOUSAND;
+const TENTHS: u64 = 10;
+const MICRO_DIGITS: usize = 6;
 
 pub fn span(ms: Ms) -> String {
     let secs = ms / MILLIS;
@@ -16,6 +22,47 @@ pub fn span(ms: Ms) -> String {
         format!("{}m {:02}s", secs / MINUTE, secs % MINUTE)
     } else {
         format!("{}h {:02}m", secs / HOUR, secs % HOUR / MINUTE)
+    }
+}
+
+pub fn money(micros: u64) -> String {
+    let cents = micros.saturating_add(CENT / 2) / CENT;
+    if micros > 0 && cents == 0 {
+        return "<$0.01".to_owned();
+    }
+    format!("${}.{:02}", cents * CENT / DOLLAR, cents % (DOLLAR / CENT))
+}
+
+pub fn dollars(text: &str) -> Option<u64> {
+    let text = text.trim().trim_start_matches('$');
+    let (whole, part) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |text: &str| text.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(part) || part.len() > MICRO_DIGITS {
+        return None;
+    }
+    let fraction = format!("{part:0<MICRO_DIGITS$}").parse::<u64>().ok()?;
+    whole
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(DOLLAR)?
+        .checked_add(fraction)
+}
+
+pub fn tokens(count: u64) -> String {
+    if count < THOUSAND {
+        count.to_string()
+    } else if count < MILLION {
+        format!(
+            "{}.{}k",
+            count / THOUSAND,
+            count % THOUSAND / (THOUSAND / TENTHS)
+        )
+    } else {
+        format!(
+            "{}.{}M",
+            count / MILLION,
+            count % MILLION / (MILLION / TENTHS)
+        )
     }
 }
 
