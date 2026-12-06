@@ -1,6 +1,10 @@
 {"t":1,"by":"lexer","e":{"note":{"text":"Adding Span to Token","tool":"edit"}}}
 {"t":2,"by":"coordinator","e":{"post":{"to":"lexer","body":"You own `src/lexer.rs`."}}}
 {"t":3,"by":"lexer","e":{"post":{"to":"coordinator","body":"[done] 41 tests pass."}}}
-{"t":4,"by":"lexer","e":{"done":{"summary":"Span on every token"}}}
-{"t":5,"by":"verifier","e":{"fail":{"error":"fixture 7: caret is one column off"}}}
+{"t":4,"by":"lexer","e":{"done":{"summary":"Span on every token","usage":{"input":1200,"output":300,"cache_read":800,"cache_write":150,"micros":4100}}}}
+{"t":5,"by":"verifier","e":{"fail":{"error":"fixture 7: caret is one column off","usage":{"input":200,"output":40,"cache_read":0,"cache_write":0,"micros":600}}}}
 {"t":6,"by":"coordinator","e":{"cancel":{"seat":"fixtures","reason":"aborted"}}}
+{"t":7,"by":"lexer","e":{"note":{"text":"Running the lexer tests","tool":"bash","usage":{"input":1200,"output":300,"cache_read":800,"cache_write":150,"micros":4100}}}}
+{"t":8,"by":"parser","e":{"done":{"summary":"All 12 parser tests pass.","check":{"exit":0,"ms":812},"usage":{"input":5400,"output":910,"cache_read":0,"cache_write":0,"micros":17250}}}}
+{"t":9,"by":"coordinator","e":{"decide":{"key":"token-span","text":"Tokens carry a span of byte offsets."}}}
+{"t":10,"by":"coordinator","e":{"note":{"text":"Reading src/lexer.rs","tool":"read","usage":{"input":9000,"output":1200,"cache_read":30000,"cache_write":2000,"micros":52000}}}}

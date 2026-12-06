@@ -1,8 +1,37 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { closeSync, existsSync, openSync, readSync, statSync, watch, writeSync, type FSWatcher } from "node:fs";
+import {
+	appendFileSync,
+	closeSync,
+	existsSync,
+	openSync,
+	readSync,
+	statSync,
+	watch,
+	writeSync,
+	type FSWatcher,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { confirms, reaches } from "./guard";
-import { cancel, COORDINATOR, done, encode, fail, headline, type Line, note, post, USER } from "./lines";
+import { briefed, type Item, itemsOf } from "./brief";
+import { confirms, type Holding, reaches, targets, trespass, typesFromCode, typesFromShell } from "./guard";
+import {
+	cancel,
+	COORDINATOR,
+	done,
+	encode,
+	fail,
+	fromOmp,
+	fromTape,
+	gist,
+	headline,
+	type Line,
+	note,
+	NO_USAGE,
+	plus,
+	post,
+	type Spent,
+	type Usage,
+	USER,
+} from "./lines";
 
 const ROOT = dirname(import.meta.dir);
 const BUILT = join(ROOT, "target", "release", "swarm");
@@ -14,27 +43,40 @@ const SHELL_TOOLS: Record<string, true> = { bash: true, eval: true };
 const FILE_TOOLS: Record<string, true> = { write: true, edit: true };
 const LEADERS: Record<string, true> = { [USER]: true, [COORDINATOR]: true };
 const ENDINGS: Record<string, true> = { completed: true, failed: true, aborted: true };
+const LIVE: Record<string, true> = { spawning: true, working: true };
+const STATE_LINES = ["plan", "done", "fail", "cancel", "close"];
 const TELLING = ["path", "command", "pattern", "query", "url", "code"];
 const NOTE_LIMIT = 80;
 const BRIEFS_KEPT = 32;
+const CHECK_FAILED = 4;
+const PREFLIGHT = "pre-flight";
+const RESUME_TYPE = "swarm-resume";
 const PLAN = /\bswarm\b[^\n;&|]*\bplan\b/;
 const PEER = /^agent:\/\/([^/\s]+)/;
 const PANEL = /(?:^|\/)swarm ui(?: --still)?$/;
-const HASHLINE = /^\[(.+)#[0-9A-Fa-f]+\]$/;
 const LIFECYCLE = "task:subagent:lifecycle";
 const CHILD_EVENT = "task:subagent:event";
 const ONLY_THE_USER =
 	"Only the user confirms the cast. They do it in the Swarm panel, or by running `swarm confirm` themselves. Run `swarm wait --for cast` and wait.";
 const NOT_THE_TAPE = "Read the swarm with `swarm status`. Its tape is written through the `swarm` command only.";
+const PANEL_KEYS =
+	"Only the user presses the panel's keys, and a decision is waiting for them in the Swarm panel. Do not type into another Tern block.";
+const WAIT_FOR_CAST = "Run `swarm wait --for cast` and wait.";
+const WAIT_FOR_BUDGET = "The budget is spent. Run `swarm wait --for budget` and wait.";
 const STILL_WORKING =
 	"Seats are still working on the swarm in this folder. Wait for them or close it from the panel (Shift+C), then ask again.";
 const SUPERSEDED = "A new swarm was asked for.";
 const RUNS_ONCE =
 	"has ended, and a seat runs once. For more work, send the plan again with a new seat, offer a profile for it and wait for the cast.";
 const ALREADY_OPEN = "The Swarm panel is already open in this tab.";
+const NOTHING_OPEN = "No swarm is open in this folder.";
+const ORPHANED = "Its worker ended with the previous coordinator.";
+const NOT_RECORDED = "The result could not be recorded.";
+const FINISHED = "Finished.";
+const CARRY_ON =
+	"A swarm is open in this folder and you are its coordinator now. Read skill://swarm and carry on from where it stands.";
 
-type Item = { name?: string; agent?: string; task?: string; assignment?: string };
-type Running = { seat: string; said: string; doing: string };
+type Running = { seat: string; said: string; doing: string; spent: Usage; checked: boolean };
 type Bus = { on(name: string, handler: (event: unknown) => void): unknown };
 type Host = {
 	agent?: { kind?: string; id?: string };
@@ -51,16 +93,30 @@ type SpawnEvent = {
 	parentToolCallId?: string;
 	itemIndex?: number;
 };
+type Spoken = { role?: string; content?: unknown; usage?: Spent };
 type ChildCall = { type?: string; toolName?: string; intent?: unknown; args?: Record<string, unknown> };
-type ChildEvent = { id?: string; event?: ChildCall & { message?: { role?: string; content?: unknown } } };
+type ChildEvent = { id?: string; event?: ChildCall & { message?: Spoken } };
 type Lifecycle = { id?: string; status?: string };
-type Standing = { open?: boolean; tally?: { seats?: number; spawning?: number; active?: number } };
+type Held = Holding & { check?: string };
+type Standing = {
+	open?: boolean;
+	phase?: string;
+	broke?: boolean;
+	lead?: Partial<Usage>;
+	tally?: { seats?: number; spawning?: number; active?: number };
+	seats?: Held[];
+};
 type Listed = { sessions?: { tabs?: { blocks?: { id?: number; command?: string; live?: boolean }[] }[] }[] };
 
 const tape = { path: "", fd: -1, read: 0, rest: "", watcher: undefined as FSWatcher | undefined };
 const briefs = new Map<string, Item[]>();
 const jobs = new Map<string, Running>();
 const seated = new Map<string, string>();
+const lead = { spent: NO_USAGE, doing: "" };
+const snapshot = {
+	now: undefined as Standing | undefined,
+	reading: Promise.resolve(undefined) as Promise<Standing | undefined>,
+};
 let host: Host | undefined;
 let wired: Bus | undefined;
 
@@ -79,10 +135,19 @@ const text = (content: unknown): string =>
 					.join("")
 			: "";
 
-const touchesTape = (target: string, cwd: string): boolean => {
-	if (!tape.path || !target) return false;
-	const plain = HASHLINE.exec(target)?.[1] ?? target;
-	return resolve(cwd, plain) === tape.path;
+const touchesTape = (target: string, cwd: string): boolean =>
+	tape.path.length > 0 && resolve(cwd, target) === tape.path;
+
+const sees = (now: Standing | undefined): boolean => now?.open === true && (now.tally?.seats ?? 0) > 0;
+
+const log = (entry: Record<string, unknown>) => {
+	const file = process.env.SWARM_OPS;
+	if (!file) return;
+	try {
+		appendFileSync(file, `${JSON.stringify({ t: Date.now(), pos: statSync(tape.path).size, ...entry })}\n`);
+	} catch {
+		return;
+	}
 };
 
 const detach = () => {
@@ -93,6 +158,8 @@ const detach = () => {
 		tape.fd = -1;
 	}
 	Object.assign(tape, { path: "", fd: -1, read: 0, rest: "", watcher: undefined });
+	Object.assign(lead, { spent: NO_USAGE, doing: "" });
+	snapshot.now = undefined;
 	jobs.clear();
 };
 
@@ -110,6 +177,7 @@ const stop = (seat: string) => {
 		if (running.seat !== seat) continue;
 		jobs.delete(job);
 		host?.cancelAsyncJob?.(job);
+		log({ op: "stop", seat });
 	}
 };
 
@@ -120,7 +188,7 @@ const reap = (line: Line) => {
 	if (line.e.close && LEADERS[line.by]) for (const running of [...jobs.values()]) stop(running.seat);
 };
 
-const drain = () => {
+const drain = (each: (line: Line) => void) => {
 	try {
 		const size = statSync(tape.path).size;
 		if (size <= tape.read) return;
@@ -131,7 +199,7 @@ const drain = () => {
 		tape.rest = rows.pop() ?? "";
 		for (const row of rows) {
 			try {
-				reap(JSON.parse(row) as Line);
+				each(JSON.parse(row) as Line);
 			} catch {
 				continue;
 			}
@@ -142,27 +210,12 @@ const drain = () => {
 };
 
 export default function swarm(pi: ExtensionAPI) {
-	const run = async (args: string[]) => {
+	const run = async (args: string[], cwd?: string) => {
 		try {
-			const result = await pi.exec(BIN, args, {});
+			const result = await pi.exec(BIN, args, cwd ? { cwd } : {});
 			return { code: result.code ?? 1, out: String(result.stdout ?? ""), err: String(result.stderr ?? "") };
 		} catch (error) {
 			return { code: 1, out: "", err: String(error) };
-		}
-	};
-
-	const attach = async () => {
-		const found = (await run(["path"])).out.trim();
-		if (!found || found === tape.path || !existsSync(found)) return;
-		detach();
-		try {
-			tape.fd = openSync(found, "a+");
-			tape.path = found;
-			tape.read = statSync(found).size;
-			tape.watcher = watch(found, drain);
-			tape.watcher.on("error", detach);
-		} catch {
-			detach();
 		}
 	};
 
@@ -175,11 +228,44 @@ export default function swarm(pi: ExtensionAPI) {
 		}
 	};
 
+	const refresh = (): Promise<Standing | undefined> => {
+		const reading = snapshot.reading.then(standing).then(now => {
+			snapshot.now = now;
+			return now;
+		});
+		snapshot.reading = reading;
+		return reading;
+	};
+
 	const open = async () => (await standing())?.open === true;
 
-	const cast = async () => {
+	const waiting = async (): Promise<string | undefined> => {
 		const now = await standing();
-		return now?.open === true && (now.tally?.seats ?? 0) > 0;
+		if (now?.open !== true) return undefined;
+		if (now.phase === PREFLIGHT) return `${PANEL_KEYS} ${WAIT_FOR_CAST}`;
+		return now.broke === true ? `${PANEL_KEYS} ${WAIT_FOR_BUDGET}` : undefined;
+	};
+
+	const heard = (line: Line) => {
+		reap(line);
+		if (STATE_LINES.some(word => word in line.e)) refresh();
+	};
+
+	const attach = async () => {
+		const found = (await run(["path"])).out.trim();
+		if (!found || found === tape.path || !existsSync(found)) return;
+		detach();
+		try {
+			tape.fd = openSync(found, "a+");
+			tape.path = found;
+			tape.read = statSync(found).size;
+			tape.watcher = watch(found, () => drain(heard));
+			tape.watcher.on("error", detach);
+		} catch {
+			detach();
+			return;
+		}
+		lead.spent = fromTape((await refresh())?.lead);
 	};
 
 	const shown = async (pane: string): Promise<boolean> => {
@@ -216,6 +302,50 @@ export default function swarm(pi: ExtensionAPI) {
 		return true;
 	};
 
+	const resume = async (ctx: Host) => {
+		await attach();
+		const now = await refresh();
+		if (now?.open !== true) return ctx.ui.notify(NOTHING_OPEN, "info");
+		const mine = [...jobs.values()].map(running => running.seat);
+		for (const held of now.seats ?? []) {
+			if (LIVE[held.stage ?? ""] && held.name && !mine.includes(held.name)) append(cancel(held.name, ORPHANED));
+		}
+		await panel(ctx, false);
+		const handover = await run(["resume", "--tape", tape.path]);
+		if (handover.code !== 0) return ctx.ui.notify(`Could not resume: ${handover.err.trim()}`, "warning");
+		pi.sendUserMessage(`${CARRY_ON}\n\n${handover.out}`);
+	};
+
+	const orders = async (input: Record<string, unknown>) => {
+		const now = await refresh();
+		if (!sees(now)) return undefined;
+		const seats = (now?.seats ?? []).map(held => held.name);
+		const wanted = itemsOf(input)
+			.map(item => item?.name ?? "")
+			.filter(name => seats.includes(name));
+		const found = new Map<string, string>();
+		await Promise.all(
+			wanted.map(async seat => {
+				const brief = await run(["brief", "--tape", tape.path, "--", seat]);
+				if (brief.code === 0 && brief.out.trim()) found.set(seat, brief.out.trim());
+			}),
+		);
+		const revised = briefed(input, found);
+		return revised ? { input: revised } : undefined;
+	};
+
+	const finish = async (running: Running) => {
+		const { seat, said, spent } = running;
+		if (said) append(post(seat, COORDINATOR, said));
+		const summary = said || FINISHED;
+		if (!running.checked) return append(done(seat, summary, spent));
+		const args = ["done", "--tape", tape.path, "--usage", JSON.stringify(spent), "--", seat, gist(summary)];
+		const recorded = await run(args, host?.cwd);
+		if (recorded.code === 0) return;
+		const why = recorded.err.trim();
+		append(fail(seat, recorded.code === CHECK_FAILED ? why : `${NOT_RECORDED} ${why}`, spent));
+	};
+
 	const wire = (bus: Bus) => {
 		bus.on(CHILD_EVENT, raw => {
 			const event = raw as ChildEvent;
@@ -226,11 +356,12 @@ export default function swarm(pi: ExtensionAPI) {
 				const doing = describe(inner);
 				if (doing && doing !== running.doing) {
 					running.doing = doing;
-					append(note(running.seat, doing, inner.toolName ?? ""));
+					append(note(running.seat, doing, inner.toolName ?? "", running.spent));
 				}
 				return;
 			}
 			if (inner.type !== "message_end" || inner.message?.role !== "assistant") return;
+			running.spent = plus(running.spent, fromOmp(inner.message.usage));
 			const said = text(inner.message.content).trim();
 			if (said) running.said = said;
 		});
@@ -240,11 +371,11 @@ export default function swarm(pi: ExtensionAPI) {
 			const running = jobs.get(event?.id ?? "");
 			if (!running || !event.id || !ENDINGS[event.status ?? ""]) return;
 			jobs.delete(event.id);
+			log({ op: "exit", seat: running.seat, how: event.status });
 			if (event.status === "completed") {
-				if (running.said) append(post(running.seat, COORDINATOR, running.said));
-				append(done(running.seat, running.said || "Finished."));
+				void finish(running);
 			} else if (event.status === "failed") {
-				append(fail(running.seat, running.said || "The worker failed."));
+				append(fail(running.seat, running.said || "The worker failed.", running.spent));
 			} else {
 				append(cancel(running.seat, "The worker was stopped."));
 			}
@@ -256,6 +387,7 @@ export default function swarm(pi: ExtensionAPI) {
 		handler: async (args: string, ctx: Host) => {
 			const goal = args.trim();
 			if (goal === "ui" || goal === "") return panel(ctx, true);
+			if (goal === "resume") return resume(ctx);
 			if (goal === "status") return ctx.ui.notify((await run(["status"])).out.trim() || "No swarm here yet.", "info");
 			if (!(await ask(goal, ctx))) return;
 			await panel(ctx, false);
@@ -282,6 +414,29 @@ export default function swarm(pi: ExtensionAPI) {
 		seated.clear();
 	});
 
+	pi.on("session_compact", async (_event: unknown, ctx: Host) => {
+		if (ctx.agent?.kind !== MAIN || !sees(await refresh())) return;
+		const handover = await run(["resume", "--tape", tape.path]);
+		if (handover.code !== 0 || !handover.out.trim()) return;
+		pi.sendMessage(
+			{ customType: RESUME_TYPE, content: handover.out, display: false, attribution: "agent" },
+			{ deliverAs: "nextTurn" },
+		);
+	});
+
+	pi.on("message_end", (event: { message?: Spoken }, ctx: Host) => {
+		if (ctx.agent?.kind !== MAIN || event.message?.role !== "assistant") return;
+		lead.spent = plus(lead.spent, fromOmp(event.message.usage));
+	});
+
+	pi.on("tool_execution_start", (event: ChildCall, ctx: Host) => {
+		if (ctx.agent?.kind !== MAIN || !sees(snapshot.now)) return;
+		const doing = describe(event);
+		if (!doing || doing === lead.doing) return;
+		lead.doing = doing;
+		append(note(COORDINATOR, doing, event.toolName ?? "", lead.spent));
+	});
+
 	pi.on("tool_result", async (event: ToolEvent, ctx: Host) => {
 		if (ctx.agent?.kind !== MAIN) return;
 		const command = String(event.input?.command ?? event.input?.code ?? "");
@@ -291,34 +446,49 @@ export default function swarm(pi: ExtensionAPI) {
 	pi.on("tool_call", async (event: ToolEvent, ctx: Host) => {
 		const input = event.input ?? {};
 		const tool = event.toolName ?? "";
-		if (tool === TASK_TOOL && ctx.agent?.kind === MAIN) {
-			briefs.set(event.toolCallId ?? "", (Array.isArray(input.tasks) ? input.tasks : [input]) as Item[]);
+		const main = ctx.agent?.kind === MAIN;
+		if (tool === TASK_TOOL && main) {
+			briefs.set(event.toolCallId ?? "", itemsOf(input));
 			if (briefs.size > BRIEFS_KEPT) briefs.delete(briefs.keys().next().value as string);
-			return;
+			return orders(input);
 		}
 		const command = String(input.command ?? input.code ?? "");
 		if (SHELL_TOOLS[tool] && confirms(command) && (await open())) return { block: true, reason: ONLY_THE_USER };
 		if (SHELL_TOOLS[tool] && reaches(command, tape.path)) return { block: true, reason: NOT_THE_TAPE };
+		if (SHELL_TOOLS[tool] && (tool === "eval" ? typesFromCode(command) : typesFromShell(command))) {
+			const reason = await waiting();
+			if (reason) return { block: true, reason };
+		}
+		const aimed = FILE_TOOLS[tool] ? targets(input) : [];
+		if (aimed.some(target => touchesTape(target, ctx.cwd ?? "."))) return { block: true, reason: NOT_THE_TAPE };
+		const worker = main ? undefined : jobs.get(ctx.agent?.id ?? "")?.seat;
+		if (worker && aimed.length > 0) {
+			await snapshot.reading;
+			const reason = trespass(worker, ctx.cwd ?? ".", aimed, snapshot.now?.seats ?? []);
+			if (reason) return { block: true, reason };
+		}
 		const target = String(input.path ?? "");
-		if (FILE_TOOLS[tool] && touchesTape(target, ctx.cwd ?? ".")) return { block: true, reason: NOT_THE_TAPE };
 		const peer = PEER.exec(target)?.[1];
 		if (tool === "write" && peer && (await open())) {
 			const seat = seated.get(peer);
 			if (seat && !jobs.has(peer)) return { block: true, reason: `The seat \`${seat}\` ${RUNS_ONCE}` };
-			const from = ctx.agent?.kind === MAIN ? COORDINATOR : (jobs.get(ctx.agent?.id ?? "")?.seat ?? "");
+			const from = main ? COORDINATOR : (jobs.get(ctx.agent?.id ?? "")?.seat ?? "");
 			const to = seat ?? COORDINATOR;
 			if (from && from !== to) append(post(from, to, String(input.content ?? "")));
 		}
 	});
 
 	pi.on("before_subagent_spawn", async (event: SpawnEvent, ctx: Host) => {
-		if (ctx.agent?.kind !== MAIN || !(await cast())) return;
+		if (ctx.agent?.kind !== MAIN) return;
+		const now = await refresh();
+		if (!sees(now)) return;
 		const item = briefs.get(event.parentToolCallId ?? "")?.[event.itemIndex ?? 0] ?? {};
 		const seat = String(item.name ?? "");
 		const agent = typeof event.agent === "string" ? event.agent : event.agent?.name;
 		const profile = String(agent ?? item.agent ?? DEFAULT_PROFILE);
 		const model = String(event.patterns?.[0] ?? event.modelRole ?? "");
 		const claim = await run(["spawn", "--tape", tape.path, "--", seat, profile, model]);
+		log({ op: "claim", seat, profile, accepted: claim.code === 0 });
 		if (claim.code !== 0) {
 			return {
 				block: true,
@@ -326,7 +496,9 @@ export default function swarm(pi: ExtensionAPI) {
 			};
 		}
 		const worker = String(event.spawnKey ?? seat);
-		jobs.set(worker, { seat, said: "", doing: "" });
+		const checked = Boolean(now?.seats?.find(held => held.name === seat)?.check);
+		jobs.set(worker, { seat, said: "", doing: "", spent: NO_USAGE, checked });
+		log({ op: "start", seat });
 		seated.set(worker, seat);
 		append(post(COORDINATOR, seat, String(item.assignment ?? item.task ?? "")));
 	});
