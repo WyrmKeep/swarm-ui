@@ -1,0 +1,210 @@
+.sf-image[data-role^='swarm.robot.'],
+.sf-image[data-role='swarm.light'] {
+	--swarm-side: calc(var(--sf-lh) * 4);
+	--swarm-nudge: calc(var(--swarm-side) / 36);
+	--swarm-leap: calc(var(--swarm-nudge) * 3);
+	--swarm-tilt: 3deg;
+	--swarm-swell: 1.03;
+	--swarm-start: 0.92;
+	--swarm-dim: 0.45;
+	--swarm-glow: 55%;
+	--swarm-lift: 0.2;
+	--swarm-pivot: 50% 90%;
+	--swarm-quick: 0.18s;
+	--swarm-beat: 0.7s;
+	--swarm-slow: 2.4s;
+	width: var(--swarm-side);
+	height: var(--swarm-side);
+	pointer-events: none;
+}
+
+.sf-image[data-role^='swarm.robot.'] {
+	transform-origin: var(--swarm-pivot);
+}
+
+.sf-image[data-role^='swarm.robot.'] .sf-img-frame {
+	box-shadow: none;
+	border-radius: 0;
+}
+
+.sf-image.missing[data-role^='swarm.robot.'],
+.sf-image.missing[data-role='swarm.light'] {
+	opacity: 0;
+}
+
+.sf-image[data-role='swarm.light'] {
+	overflow: hidden;
+	filter: drop-shadow(0 0 var(--swarm-nudge) rgb(from var(--tc) r g b / var(--swarm-glow)));
+	transition-property: filter;
+	transition-duration: var(--swarm-quick);
+	transition-timing-function: var(--out);
+}
+
+.sf-image[data-role='swarm.light'] > .sf-img-frame {
+	translate: calc(var(--swarm-side) * -1) 0;
+	filter: drop-shadow(
+		var(--swarm-side) 0 0
+			light-dark(oklch(from var(--tc) calc(l + var(--swarm-lift)) c h), var(--tc))
+	);
+	transition-property: filter;
+	transition-duration: var(--swarm-quick);
+	transition-timing-function: var(--out);
+}
+
+@keyframes swarm-arrive {
+	from {
+		scale: var(--swarm-start);
+		opacity: var(--swarm-dim);
+	}
+}
+
+@keyframes swarm-hop-a {
+	50% {
+		translate: 0 calc(var(--swarm-nudge) * -1);
+	}
+}
+
+@keyframes swarm-hop-b {
+	50% {
+		translate: 0 calc(var(--swarm-nudge) * -1);
+	}
+}
+
+@keyframes swarm-breathe-a {
+	50% {
+		scale: var(--swarm-swell);
+	}
+}
+
+@keyframes swarm-breathe-b {
+	50% {
+		scale: var(--swarm-swell);
+	}
+}
+
+@keyframes swarm-ponder-a {
+	25% {
+		rotate: calc(var(--swarm-tilt) * -1);
+	}
+	75% {
+		rotate: var(--swarm-tilt);
+	}
+}
+
+@keyframes swarm-ponder-b {
+	25% {
+		rotate: calc(var(--swarm-tilt) * -1);
+	}
+	75% {
+		rotate: var(--swarm-tilt);
+	}
+}
+
+@keyframes swarm-shake {
+	20%,
+	60% {
+		translate: calc(var(--swarm-nudge) * -1) 0;
+	}
+	40%,
+	80% {
+		translate: var(--swarm-nudge) 0;
+	}
+}
+
+@keyframes swarm-cheer {
+	30% {
+		translate: 0 calc(var(--swarm-leap) * -1);
+	}
+	60% {
+		translate: 0 0;
+	}
+	80% {
+		translate: 0 calc(var(--swarm-nudge) * -1);
+	}
+}
+
+@keyframes swarm-pulse-a {
+	50% {
+		opacity: var(--swarm-dim);
+	}
+}
+
+@keyframes swarm-pulse-b {
+	50% {
+		opacity: var(--swarm-dim);
+	}
+}
+
+.sf-image[data-role^='swarm.robot.']:not([data-role$='.still']) {
+	animation-duration: var(--swarm-quick), var(--swarm-beat);
+	animation-timing-function: var(--out), ease-in-out;
+	animation-iteration-count: 1, 1;
+}
+
+.sf-image[data-role='swarm.robot.working.a'],
+.sf-image[data-role='swarm.robot.waving.a'] {
+	animation-name: swarm-arrive, swarm-hop-a;
+}
+
+.sf-image[data-role='swarm.robot.working.b'],
+.sf-image[data-role='swarm.robot.waving.b'] {
+	animation-name: swarm-arrive, swarm-hop-b;
+}
+
+.sf-image[data-role^='swarm.robot.asleep.'],
+.sf-image[data-role^='swarm.robot.thinking.'],
+.sf-image[data-role^='swarm.robot.shrugging.'] {
+	animation-duration: var(--swarm-quick), var(--swarm-slow);
+}
+
+.sf-image[data-role='swarm.robot.asleep.a'] {
+	animation-name: swarm-arrive, swarm-breathe-a;
+}
+
+.sf-image[data-role='swarm.robot.asleep.b'] {
+	animation-name: swarm-arrive, swarm-breathe-b;
+}
+
+.sf-image[data-role='swarm.robot.thinking.a'],
+.sf-image[data-role='swarm.robot.shrugging.a'] {
+	animation-name: swarm-arrive, swarm-ponder-a;
+}
+
+.sf-image[data-role='swarm.robot.thinking.b'],
+.sf-image[data-role='swarm.robot.shrugging.b'] {
+	animation-name: swarm-arrive, swarm-ponder-b;
+}
+
+.sf-image[data-role^='swarm.robot.alarmed.'] {
+	animation-name: swarm-arrive, swarm-shake;
+	animation-duration: var(--swarm-quick), calc(var(--swarm-quick) * 2);
+	animation-timing-function: var(--out), var(--ease);
+	animation-iteration-count: 1, 2;
+}
+
+.sf-image[data-role^='swarm.robot.cheering.'] {
+	animation-name: swarm-arrive, swarm-cheer;
+	animation-timing-function: var(--out), var(--ease);
+	animation-iteration-count: 1, 2;
+}
+
+.sf-image[data-role$='.a']:not([data-role^='swarm.robot.alarmed.']):not([data-role^='swarm.robot.cheering.'])
+	.sf-image[data-role='swarm.light'] {
+	animation-name: swarm-pulse-a;
+	animation-duration: var(--swarm-beat);
+	animation-timing-function: ease-in-out;
+	animation-iteration-count: 1;
+}
+
+.sf-image[data-role$='.b']:not([data-role^='swarm.robot.alarmed.']):not([data-role^='swarm.robot.cheering.'])
+	.sf-image[data-role='swarm.light'] {
+	animation-name: swarm-pulse-b;
+	animation-duration: var(--swarm-beat);
+	animation-timing-function: ease-in-out;
+	animation-iteration-count: 1;
+}
+
+.sf-paused .sf-image[data-role^='swarm.robot.'],
+.sf-paused .sf-image[data-role='swarm.light'] {
+	animation-play-state: paused;
+}

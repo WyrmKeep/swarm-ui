@@ -1,0 +1,9 @@
+name = "swarm_proofs"
+defaultTargets = ["SwarmTape", "traces"]
+
+[[lean_lib]]
+name = "SwarmTape"
+
+[[lean_exe]]
+name = "traces"
+root = "Traces"

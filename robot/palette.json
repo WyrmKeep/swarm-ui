@@ -1,0 +1,56 @@
+{
+	"source": "Tern kit tokens, as documented in its Styles > CSS Variables page",
+	"shell": {
+		"token": "--t4 (light)",
+		"hex": "#b3b5bb"
+	},
+	"trim": {
+		"token": "--t2 (light)",
+		"hex": "#55575f"
+	},
+	"visor": {
+		"token": "--card (dark)",
+		"hex": "#161619"
+	},
+	"lens": {
+		"token": "--raise (dark)",
+		"hex": "#1d1d21"
+	},
+	"tones": {
+		"accent": {
+			"token": "--accent",
+			"light": "#3d6fff",
+			"dark": "#5a8cff"
+		},
+		"pending": {
+			"token": "--live",
+			"light": "#a86af4",
+			"dark": "#a86af4"
+		},
+		"success": {
+			"token": "--ok",
+			"light": "#2fae74",
+			"dark": "#3ecf8e"
+		},
+		"warning": {
+			"token": "--warn",
+			"light": "#d98a0b",
+			"dark": "#f5a524"
+		},
+		"error": {
+			"token": "--bad",
+			"light": "#e5484d",
+			"dark": "#ff6166"
+		},
+		"muted": {
+			"token": "--sf-muted",
+			"light": "#64666e",
+			"dark": "#939393"
+		}
+	},
+	"backgrounds": {
+		"token": "--panel",
+		"light": "#fbfbfa",
+		"dark": "#0f0f12"
+	}
+}

@@ -1,0 +1,7 @@
+schema = 1
+id = "swarm-ui"
+name = "Swarm"
+version = "0.1.0"
+description = "Opens the swarm panel: one tape, folded."
+icon = "reel"
+window = "window.luau"
