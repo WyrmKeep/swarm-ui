@@ -2,9 +2,9 @@
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS
-    Seats, Profiles, Threads, Needs, Covers, Dispatchers,
+    Seats, Profiles, Threads, Needs, Covers, Dispatchers, Paths, Costs, Budgets, Keys,
     User, Coordinator, Nil,
-    AdversaryOn, FullAlphabet, ReaperStopsAllEnded
+    AdversaryOn, FullAlphabet, ReaperStopsAllEnded, OrderingOn, ChecksOn
 
 ASSUME
     /\ Seats \cap {User, Coordinator, Nil} = {}
@@ -14,6 +14,11 @@ ASSUME
     /\ AdversaryOn \in BOOLEAN
     /\ FullAlphabet \in BOOLEAN
     /\ ReaperStopsAllEnded \in BOOLEAN
+    /\ OrderingOn \in BOOLEAN
+    /\ ChecksOn \in BOOLEAN
+    /\ Costs \subseteq Nat
+    /\ Budgets \subseteq Nat
+    /\ Nil \notin Keys
 
 VARIABLES tape, swarm, running, starts, spawns, lastConfirm, coordinatorClosed, disp
 
@@ -26,9 +31,9 @@ Actors == {User, Coordinator} \cup Seats
 LifeStates == {"planned", "cast", "spawning", "active", "done", "failed", "cancelled"}
 EndedStates == {"done", "failed", "cancelled"}
 
-PlannedLife == [st |-> "planned", prof |-> Nil]
+LifeIn(st, p) == [st |-> st, prof |-> p, proved |-> FALSE]
 
-LifeIn(st, p) == [st |-> st, prof |-> p]
+PlannedLife == LifeIn("planned", Nil)
 
 Started(life) == life.st \notin {"planned", "cast"}
 Live(life) == life.st \in {"spawning", "active"}
@@ -37,11 +42,26 @@ Ended(life) == life.st \in EndedStates
 Settle(life) ==
     IF Ended(life)
         THEN life
-        ELSE [st |-> "cancelled", prof |-> IF Started(life) THEN life.prof ELSE Nil]
+        ELSE LifeIn("cancelled", IF Started(life) THEN life.prof ELSE Nil)
 
 Covering(sw, p, n) == p \in sw.profiles /\ {p, n} \in Covers
 
-PlanSpecs == {Nil} \cup [thread : Threads, need : Needs]
+Afters == IF OrderingOn THEN SUBSET Seats ELSE {{}}
+
+Proofs == IF ChecksOn THEN BOOLEAN ELSE {FALSE}
+
+Reported == {Nil} \cup Costs
+
+Stated == {Nil} \cup Budgets
+
+Unspent == 0
+
+NoBudget == 0
+
+Totals == {Unspent} \cup Costs
+
+PlanSpecs ==
+    {Nil} \cup [thread : Threads, need : Needs, after : Afters, owns : SUBSET Paths, check : Proofs]
 
 PickMaps == [Seats -> Profiles \cup {Nil}]
 
@@ -55,17 +75,19 @@ OfferEvents ==
     {[kind |-> "offer", profiles |-> P, picks |-> f] :
         P \in SUBSET Profiles, f \in PickMaps}
 
-ConfirmEvents == {[kind |-> "confirm", cast |-> f] : f \in PickMaps}
+ConfirmEvents == {[kind |-> "confirm", cast |-> f, budget |-> b] : f \in PickMaps, b \in Stated}
 
 SpawnEvents == {[kind |-> "spawn", seat |-> s, profile |-> p] : s \in Seats, p \in Profiles}
 
-NoteEvents == {[kind |-> "note"]}
+NoteEvents == {[kind |-> "note", usage |-> u] : u \in Reported}
 
 PostEvents == {[kind |-> "post", to |-> a] : a \in Actors}
 
-DoneEvents == {[kind |-> "done"]}
+DecideEvents == {[kind |-> "decide", key |-> k, blank |-> b] : k \in Keys \cup {Nil}, b \in BOOLEAN}
 
-FailEvents == {[kind |-> "fail"]}
+DoneEvents == {[kind |-> "done", proved |-> c, usage |-> u] : c \in Proofs, u \in Reported}
+
+FailEvents == {[kind |-> "fail", usage |-> u] : u \in Reported}
 
 CancelEvents == {[kind |-> "cancel", seat |-> s] : s \in Seats}
 
@@ -73,14 +95,15 @@ CloseEvents == {[kind |-> "close"]}
 
 Events ==
     PlanEvents \cup BadPlanEvents \cup OfferEvents \cup ConfirmEvents \cup SpawnEvents
-    \cup NoteEvents \cup PostEvents \cup DoneEvents \cup FailEvents \cup CancelEvents
-    \cup CloseEvents
+    \cup NoteEvents \cup PostEvents \cup DecideEvents \cup DoneEvents \cup FailEvents
+    \cup CancelEvents \cup CloseEvents
 
 Writers(kind) ==
     CASE kind \in {"plan", "badplan", "offer", "spawn"} -> {Coordinator}
       [] kind = "confirm" -> {User}
-      [] kind \in {"note", "done", "fail"} -> Seats
-      [] kind = "post" -> Actors
+      [] kind = "note" -> Seats \cup {Coordinator}
+      [] kind \in {"done", "fail"} -> Seats
+      [] kind \in {"post", "decide"} -> Actors
       [] kind \in {"cancel", "close"} -> {User, Coordinator}
 
 FullLines == {[by |-> a, e |-> e] : a \in Actors, e \in Events}
@@ -90,18 +113,47 @@ PermittedLines == {l \in FullLines : l.by \in Writers(l.e.kind)}
 RefusedLine == [by |-> User, e |-> [kind |-> "badplan"]]
 
 EmptySwarm ==
-    [tag |-> "empty", threads |-> {}, profiles |-> {}, seats |-> [s \in Seats |-> Nil]]
+    [tag |-> "empty", threads |-> {}, profiles |-> {}, seats |-> [s \in Seats |-> Nil],
+     budget |-> NoBudget, lead |-> Unspent, decisions |-> [k \in Keys |-> Nil]]
 
 WellFormed(plan) ==
     \A s \in Seats : plan.seats[s] /= Nil => plan.seats[s].thread \in plan.threads
 
+SeatFrom(spec) ==
+    [thread |-> spec.thread, need |-> spec.need, after |-> spec.after, owns |-> spec.owns,
+     check |-> spec.check, usage |-> Unspent, life |-> PlannedLife]
+
+PlannedSeats(plan) ==
+    [s \in Seats |-> IF plan.seats[s] = Nil THEN Nil ELSE SeatFrom(plan.seats[s])]
+
 OpenFrom(plan) ==
-    [tag |-> "open", threads |-> plan.threads, profiles |-> {},
-     seats |-> [s \in Seats |->
-        IF plan.seats[s] = Nil
-            THEN Nil
-            ELSE [thread |-> plan.seats[s].thread, need |-> plan.seats[s].need,
-                  life |-> PlannedLife]]]
+    [EmptySwarm EXCEPT !.tag = "open", !.threads = plan.threads, !.seats = PlannedSeats(plan)]
+
+Named(seats) == {s \in Seats : seats[s] /= Nil}
+
+Colliding(one, other) == one.owns \cap other.owns /= {}
+
+RECURSIVE Unblocked(_, _)
+Unblocked(seats, free) ==
+    LET next == free \cup {s \in Named(seats) : seats[s].after \subseteq free}
+    IN IF next = free THEN free ELSE Unblocked(seats, next)
+
+KnownAfter(seats) == \A s \in Named(seats) : seats[s].after \subseteq Named(seats)
+
+NoLoops(seats) == Unblocked(seats, {}) = Named(seats)
+
+NoCollisions(seats) ==
+    \A s, t \in Named(seats) :
+        (/\ s /= t
+         /\ ~Ended(seats[s].life)
+         /\ ~Ended(seats[t].life)
+         /\ Colliding(seats[s], seats[t]))
+            => (t \in seats[s].after \/ s \in seats[t].after)
+
+Fits(seats) ==
+    /\ KnownAfter(seats)
+    /\ NoLoops(seats)
+    /\ NoCollisions(seats)
 
 Strands(sw, plan) ==
     \E s \in Seats :
@@ -113,24 +165,24 @@ Strands(sw, plan) ==
 Moved(sw, seat, spec) ==
     IF Started(seat.life)
         THEN [seat EXCEPT !.thread = spec.thread]
-        ELSE [thread |-> spec.thread, need |-> spec.need,
-              life |-> IF seat.life.st = "cast" /\ ~Covering(sw, seat.life.prof, spec.need)
-                            THEN PlannedLife
-                            ELSE seat.life]
+        ELSE [seat EXCEPT !.thread = spec.thread, !.need = spec.need, !.after = spec.after,
+                          !.owns = spec.owns, !.check = spec.check,
+                          !.life = IF seat.life.st = "cast" /\ ~Covering(sw, seat.life.prof, spec.need)
+                                        THEN PlannedLife
+                                        ELSE seat.life]
 
 ReplanSeat(sw, plan, s) ==
     IF plan.seats[s] /= Nil
         THEN IF sw.seats[s] = Nil
-                THEN [thread |-> plan.seats[s].thread, need |-> plan.seats[s].need,
-                      life |-> PlannedLife]
+                THEN SeatFrom(plan.seats[s])
                 ELSE Moved(sw, sw.seats[s], plan.seats[s])
         ELSE IF sw.seats[s] /= Nil /\ Started(sw.seats[s].life)
                 THEN sw.seats[s]
                 ELSE Nil
 
-Replan(sw, plan) ==
-    [sw EXCEPT !.threads = plan.threads,
-               !.seats = [s \in Seats |-> ReplanSeat(sw, plan, s)]]
+ReplanSeats(sw, plan) == [s \in Seats |-> ReplanSeat(sw, plan, s)]
+
+Replan(sw, plan) == [sw EXCEPT !.threads = plan.threads, !.seats = ReplanSeats(sw, plan)]
 
 OfferValid(sw, offer) ==
     \A s \in Seats :
@@ -140,7 +192,8 @@ OfferValid(sw, offer) ==
             /\ {offer.picks[s], sw.seats[s].need} \in Covers
 
 ConfirmValid(sw, confirm) ==
-    /\ \E s \in Seats : confirm.cast[s] /= Nil
+    /\ \/ \E s \in Seats : confirm.cast[s] /= Nil
+       \/ confirm.budget /= Nil
     /\ \A s \in Seats :
         confirm.cast[s] /= Nil =>
             /\ sw.seats[s] /= Nil
@@ -153,9 +206,32 @@ CastSeats(sw, confirm) ==
             THEN sw.seats[s]
             ELSE [sw.seats[s] EXCEPT !.life = LifeIn("cast", confirm.cast[s])]]]
 
+WithBudget(sw, budget) == IF budget = Nil THEN sw ELSE [sw EXCEPT !.budget = budget]
+
 SeatLive(sw, s) == sw.seats[s] /= Nil /\ Live(sw.seats[s].life)
 
 MoveLife(sw, s, st) == [sw EXCEPT !.seats[s].life = LifeIn(st, sw.seats[s].life.prof)]
+
+MarkDone(sw, s, proved) ==
+    [sw EXCEPT !.seats[s].life = [LifeIn("done", sw.seats[s].life.prof) EXCEPT !.proved = proved]]
+
+Report(sw, s, usage) == IF usage = Nil THEN sw ELSE [sw EXCEPT !.seats[s].usage = usage]
+
+Decided(sw, key, by) == [sw EXCEPT !.decisions[key] = by]
+
+DoneSeats(sw) == {s \in Seats : sw.seats[s] /= Nil /\ sw.seats[s].life.st = "done"}
+
+RECURSIVE Spend(_, _)
+Spend(sw, rest) ==
+    IF rest = {}
+        THEN Unspent
+        ELSE LET s == CHOOSE x \in rest : TRUE
+                 own == IF sw.seats[s] = Nil THEN Unspent ELSE sw.seats[s].usage
+             IN own + Spend(sw, rest \ {s})
+
+Spent(sw) == sw.lead + Spend(sw, Seats)
+
+Broke(sw) == sw.budget > NoBudget /\ Spent(sw) >= sw.budget
 
 CloseSwarm(sw) ==
     [sw EXCEPT !.tag = "closed",
@@ -168,7 +244,7 @@ ApplyOpen(sw, by, e) ==
     CASE e.kind = "close" ->
             IF by \in {User, Coordinator} THEN CloseSwarm(sw) ELSE Nil
       [] e.kind = "plan" ->
-            IF by = Coordinator /\ WellFormed(e) /\ ~Strands(sw, e)
+            IF by = Coordinator /\ WellFormed(e) /\ ~Strands(sw, e) /\ Fits(ReplanSeats(sw, e))
                 THEN Replan(sw, e)
                 ELSE Nil
       [] e.kind = "offer" ->
@@ -176,24 +252,42 @@ ApplyOpen(sw, by, e) ==
                 THEN [sw EXCEPT !.profiles = e.profiles]
                 ELSE Nil
       [] e.kind = "confirm" ->
-            IF by = User /\ ConfirmValid(sw, e) THEN CastSeats(sw, e) ELSE Nil
+            IF by = User /\ ConfirmValid(sw, e) THEN WithBudget(CastSeats(sw, e), e.budget) ELSE Nil
       [] e.kind = "spawn" ->
             IF /\ by = Coordinator
                /\ sw.seats[e.seat] /= Nil
                /\ sw.seats[e.seat].life = LifeIn("cast", e.profile)
+               /\ sw.seats[e.seat].after \subseteq DoneSeats(sw)
+               /\ ~Broke(sw)
                 THEN MoveLife(sw, e.seat, "spawning")
                 ELSE Nil
       [] e.kind = "note" ->
-            IF by \in Seats /\ SeatLive(sw, by) THEN MoveLife(sw, by, "active") ELSE Nil
+            IF by = Coordinator
+                THEN [sw EXCEPT !.lead = IF e.usage = Nil THEN sw.lead ELSE e.usage]
+                ELSE IF by \in Seats /\ SeatLive(sw, by)
+                    THEN Report(MoveLife(sw, by, "active"), by, e.usage)
+                    ELSE Nil
       [] e.kind = "post" ->
             IF /\ (e.to \in Seats => sw.seats[e.to] /= Nil)
                /\ (by \in Seats => SeatLive(sw, by))
                 THEN IF by \in Seats THEN MoveLife(sw, by, "active") ELSE sw
                 ELSE Nil
+      [] e.kind = "decide" ->
+            IF /\ e.key \in Keys
+               /\ ~e.blank
+               /\ (by \in Seats => SeatLive(sw, by))
+                THEN Decided(IF by \in Seats THEN MoveLife(sw, by, "active") ELSE sw, e.key, by)
+                ELSE Nil
       [] e.kind = "done" ->
-            IF by \in Seats /\ SeatLive(sw, by) THEN MoveLife(sw, by, "done") ELSE Nil
+            IF /\ by \in Seats
+               /\ SeatLive(sw, by)
+               /\ (sw.seats[by].check => e.proved)
+                THEN Report(MarkDone(sw, by, e.proved), by, e.usage)
+                ELSE Nil
       [] e.kind = "fail" ->
-            IF by \in Seats /\ SeatLive(sw, by) THEN MoveLife(sw, by, "failed") ELSE Nil
+            IF by \in Seats /\ SeatLive(sw, by)
+                THEN Report(MoveLife(sw, by, "failed"), by, e.usage)
+                ELSE Nil
       [] e.kind = "cancel" ->
             IF /\ by \in {User, Coordinator}
                /\ sw.seats[e.seat] /= Nil
@@ -206,7 +300,10 @@ Apply(sw, line) ==
     IF sw.tag = "closed"
         THEN Nil
         ELSE IF sw.tag = "empty"
-            THEN IF line.e.kind = "plan" /\ line.by = Coordinator /\ WellFormed(line.e)
+            THEN IF /\ line.e.kind = "plan"
+                    /\ line.by = Coordinator
+                    /\ WellFormed(line.e)
+                    /\ Fits(PlannedSeats(line.e))
                     THEN OpenFrom(line.e)
                     ELSE Nil
             ELSE ApplyOpen(sw, line.by, line.e)
@@ -292,7 +389,7 @@ UserWrites ==
         /\ Write(line)
     /\ UNCHANGED <<running, starts, coordinatorClosed, disp>>
 
-WorkerEvents == NoteEvents \cup PostEvents
+WorkerEvents == NoteEvents \cup PostEvents \cup DecideEvents
 
 WorkerWrites(s) ==
     /\ running[s] > 0
@@ -300,12 +397,13 @@ WorkerWrites(s) ==
         /\ Write([by |-> s, e |-> e])
         /\ UNCHANGED <<running, starts, coordinatorClosed, disp>>
 
-WorkerFinishes(s) ==
+FinishWith(s, e) ==
     /\ running[s] > 0
-    /\ \E e \in DoneEvents \cup FailEvents :
-        /\ Write([by |-> s, e |-> e])
-        /\ running' = [running EXCEPT ![s] = @ - 1]
-        /\ UNCHANGED <<starts, coordinatorClosed, disp>>
+    /\ Write([by |-> s, e |-> e])
+    /\ running' = [running EXCEPT ![s] = @ - 1]
+    /\ UNCHANGED <<starts, coordinatorClosed, disp>>
+
+WorkerFinishes(s) == \E e \in DoneEvents \cup FailEvents : FinishWith(s, e)
 
 WorkerCrashes(s) ==
     /\ running[s] > 0
@@ -341,15 +439,17 @@ StartProcess(s) ==
 SpawnLine(s, p) ==
     [by |-> Coordinator, e |-> [kind |-> "spawn", seat |-> s, profile |-> p]]
 
-Claim(d) ==
+ClaimLine(d, s, p) ==
     /\ disp[d].phase = "idle"
-    /\ swarm.tag = "open"
-    /\ \E s \in Seats, p \in Profiles :
-        /\ Write(SpawnLine(s, p))
-        /\ disp' = [disp EXCEPT ![d] =
-            [phase |-> "claimed", seat |-> s, profile |-> p,
-             accepted |-> Accepted(swarm, SpawnLine(s, p))]]
+    /\ Write(SpawnLine(s, p))
+    /\ disp' = [disp EXCEPT ![d] =
+        [phase |-> "claimed", seat |-> s, profile |-> p,
+         accepted |-> Accepted(swarm, SpawnLine(s, p))]]
     /\ UNCHANGED <<running, starts, coordinatorClosed>>
+
+Claim(d) ==
+    /\ swarm.tag = "open"
+    /\ \E s \in Seats, p \in Profiles : ClaimLine(d, s, p)
 
 Verify(d) ==
     /\ disp[d].phase = "claimed"
@@ -401,18 +501,25 @@ CountIn(st) == Cardinality({s \in Present : swarm.seats[s].life.st = st})
 
 LifeShape(life) ==
     /\ life.st \in LifeStates
+    /\ life.proved \in BOOLEAN
+    /\ life.proved => life.st = "done"
     /\ CASE life.st = "planned" -> life.prof = Nil
          [] life.st = "cancelled" -> life.prof \in Profiles \cup {Nil}
          [] OTHER -> life.prof \in Profiles
 
-SeatSet == [thread : Threads, need : Needs, life : [st : LifeStates, prof : Profiles \cup {Nil}]]
+SeatSet ==
+    [thread : Threads, need : Needs, after : SUBSET Seats, owns : SUBSET Paths, check : BOOLEAN,
+     usage : Totals, life : [st : LifeStates, prof : Profiles \cup {Nil}, proved : BOOLEAN]]
 
 TypeOK ==
     /\ tape \in Seq(FullLines)
     /\ swarm \in [tag : {"empty", "open", "closed"},
                   threads : SUBSET Threads,
                   profiles : SUBSET Profiles,
-                  seats : [Seats -> {Nil} \cup SeatSet]]
+                  seats : [Seats -> {Nil} \cup SeatSet],
+                  budget : {NoBudget} \cup Budgets,
+                  lead : Totals,
+                  decisions : [Keys -> Actors \cup {Nil}]]
     /\ \A s \in Present : LifeShape(swarm.seats[s].life)
     /\ running \in [Seats -> Nat]
     /\ starts \in [Seats -> 0..2]
@@ -455,6 +562,18 @@ SpawnCountMatchesRuns == \A s \in Seats : (spawns[s] = 1) <=> HasRun(s)
 AtMostOneProcessPerSeat == \A s \in Seats : starts[s] <= 1 /\ running[s] <= 1
 
 ProcessBackedBySpawn == \A s \in Seats : starts[s] <= spawns[s] /\ (running[s] > 0 => spawns[s] >= 1)
+
+Order ==
+    \A s \in Seats : HasRun(s) => swarm.seats[s].after \subseteq DoneSeats(swarm)
+
+Apart ==
+    \A s, t \in Present :
+        (s /= t /\ Live(swarm.seats[s].life) /\ Live(swarm.seats[t].life))
+            => ~Colliding(swarm.seats[s], swarm.seats[t])
+
+Proof ==
+    \A s \in Present :
+        (swarm.seats[s].life.st = "done" /\ swarm.seats[s].check) => swarm.seats[s].life.proved
 
 Last(lines) == lines[Len(lines)]
 
@@ -538,6 +657,48 @@ SpawnsOnlyByCoordinator ==
 ProcessesNeverTouchTheFold ==
     [][ (running' /= running /\ ~Appended) => swarm' = swarm ]_vars
 
+StartedSeatsKeepTheirTerms ==
+    [][ swarm.tag /= "empty" =>
+            \A s \in Seats :
+                (swarm.seats[s] /= Nil /\ Started(swarm.seats[s].life)) =>
+                    /\ swarm'.seats[s] /= Nil
+                    /\ swarm'.seats[s].need = swarm.seats[s].need
+                    /\ swarm'.seats[s].after = swarm.seats[s].after
+                    /\ swarm'.seats[s].owns = swarm.seats[s].owns
+                    /\ swarm'.seats[s].check = swarm.seats[s].check
+      ]_vars
+
+BudgetGate ==
+    [][ (Appended /\ Last(tape').e.kind = "spawn" /\ Accepted(swarm, Last(tape'))) => ~Broke(swarm) ]_vars
+
+BudgetOnlyByUser ==
+    [][ swarm'.budget /= swarm.budget =>
+            /\ Appended
+            /\ Last(tape').by = User
+            /\ Last(tape').e.kind = "confirm"
+            /\ Accepted(swarm, Last(tape'))
+      ]_vars
+
+UsageOnlyByItsOwner ==
+    [][ /\ swarm'.lead /= swarm.lead =>
+            /\ Appended
+            /\ Last(tape').by = Coordinator
+            /\ Last(tape').e.kind = "note"
+        /\ \A s \in Seats :
+            (swarm.seats[s] /= Nil /\ swarm'.seats[s] /= Nil
+                /\ swarm'.seats[s].usage /= swarm.seats[s].usage)
+                => (Appended /\ Last(tape').by = s)
+      ]_vars
+
+OnlyGoodDecisions ==
+    [][ swarm'.decisions /= swarm.decisions =>
+            /\ Appended
+            /\ Last(tape').e.kind = "decide"
+            /\ ~Last(tape').e.blank
+            /\ Last(tape').e.key \in Keys
+            /\ swarm'.decisions[Last(tape').e.key] = Last(tape').by
+      ]_vars
+
 EndedSeatProcessStops ==
     \A s \in Seats : (running[s] > 0 /\ SeatEnded(s)) ~> (running[s] = 0)
 
@@ -554,5 +715,6 @@ OpenSwarmGoesQuiet == (swarm.tag = "open") ~> []Silent
 
 Symmetry ==
     Permutations(Seats) \cup Permutations(Dispatchers) \cup Permutations(Threads)
+    \cup Permutations(Paths) \cup Permutations(Keys)
 
 =============================================================================
