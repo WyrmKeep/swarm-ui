@@ -25,7 +25,8 @@ export const gist = (text: string): string => {
 	return (rows.find(row => !LABEL.test(row)) ?? rows[0] ?? "").replace(BULLET, "");
 };
 
-export const note = (seat: string, text: string, t?: number): Line => line(seat, { note: { text } }, t);
+export const note = (seat: string, text: string, tool = "", t?: number): Line =>
+	line(seat, { note: tool ? { text, tool } : { text } }, t);
 
 export const post = (from: string, to: string, body: string, t?: number): Line =>
 	line(from, { post: { to, body: clip(body) } }, t);

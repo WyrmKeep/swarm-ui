@@ -106,6 +106,8 @@ pub enum Event {
     },
     Note {
         text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<String>,
     },
     Post {
         to: Actor,

@@ -166,6 +166,7 @@ impl Chaos {
             },
             12..=15 => Event::Note {
                 text: "Reading the tests".into(),
+                tool: None,
             },
             16..=19 => Event::Post {
                 to: self.any_actor(),
@@ -186,6 +187,7 @@ impl Chaos {
             },
             _ => Event::Note {
                 text: "Still here".into(),
+                tool: None,
             },
         };
         (by, event)
@@ -316,6 +318,7 @@ impl Chaos {
                     Actor::Seat(name),
                     Event::Note {
                         text: "Editing parser.rs".into(),
+                        tool: None,
                     },
                 ),
             },

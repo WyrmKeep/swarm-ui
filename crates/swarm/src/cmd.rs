@@ -31,7 +31,7 @@ coordinator
   swarm close [OUTCOME]                   end the swarm
 
 a seat
-  swarm note SEAT TEXT                    what it is doing now; written, never read back
+  swarm note SEAT TEXT [--tool NAME]      what it is doing now, and with which tool; never read back
   swarm done SEAT [SUMMARY | -]           its result
   swarm fail SEAT [ERROR | -]             its error
 
@@ -66,7 +66,7 @@ pub struct Args {
 
 impl Args {
     pub fn parse(raw: impl Iterator<Item = String>) -> Self {
-        const VALUED: [&str; 6] = ["tape", "by", "for", "timeout", "stall", "goal"];
+        const VALUED: [&str; 7] = ["tape", "by", "for", "timeout", "stall", "goal", "tool"];
         let mut args = Self::default();
         let mut raw = raw.peekable();
         let mut literal = false;
@@ -384,6 +384,7 @@ fn note(args: &Args) -> Outcome {
         by: Actor::from(seat),
         e: Event::Note {
             text: words(args, 1)?.trim().to_owned(),
+            tool: args.flag("tool").map(str::to_owned),
         },
     };
     store::append(&tape(args)?, &line).map_err(fault)?;

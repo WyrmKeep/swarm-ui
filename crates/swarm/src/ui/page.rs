@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
-use swarm_tape::{Ended, Event, Line, Phase, SeatView, Stage, Swarm, ThreadState};
+use swarm_tape::{Ended, Event, Line, Ms, Phase, SeatView, Stage, Swarm, ThreadState};
 use tern_sdk::ui::{
-    self, BadgeSpec, Bound, Column, Extent, MeterCell, Node, Noun, SelectOption, SparkCell,
-    SplitDir, StatItem, Stick, TableRow, Text, TextAlign, TextCell, Tone, View,
+    self, AgentStats, AgentStatus, AgentTool, BadgeSpec, Bound, Column, Extent, Mark, MeterCell,
+    Node, Noun, SelectOption, SparkCell, SplitDir, StatItem, Stick, TableRow, Text, TextAlign,
+    TextCell, Tone, View,
 };
 use tern_sdk::{nodes, spans};
 
@@ -20,6 +21,7 @@ const PREVIEW: usize = 280;
 const SEEK: &str = "seek";
 const FEED: &str = "feed";
 const PAGE: &str = "page";
+const MEMBERS: &str = "members";
 const SCREEN: Bound = Bound::h(Extent::Fraction(1.0));
 const SCREEN_KEY: &str = "screen";
 const CACHE_LIMIT: usize = 4096;
@@ -114,7 +116,8 @@ pub fn view(app: &App, blobs: &Blobs) -> View<Msg> {
     }
     dock.push(legend(app, phase).into());
     let mut page = ui::col().key(PAGE).gap("lg").children(main);
-    if app.tall && app.lens == Lens::Board && !matches!(swarm, Swarm::Empty) {
+    let scrolls = matches!(app.lens, Lens::Board | Lens::Members);
+    if app.tall && scrolls && !matches!(swarm, Swarm::Empty) {
         page = page.min(SCREEN).max(SCREEN);
     }
     View::new()
@@ -706,7 +709,7 @@ fn what(line: &Line) -> (String, Option<&str>) {
             format!("{} closed the swarm", line.by),
             Some(outcome.as_str()),
         ),
-        Event::Note { text } => (format!("{}: {text}", line.by), None),
+        Event::Note { text, .. } => (format!("{}: {text}", line.by), None),
     }
 }
 
@@ -852,179 +855,291 @@ fn board(app: &App) -> [Node<Msg>; 2] {
 }
 
 pub fn anchor(app: &App) -> Option<String> {
-    let row: usize = app.selection(Lens::Board)?.parse().ok()?;
-    let at = app.beats().iter().position(|beat| beat.row == row)?;
-    Some(format!(
-        "main.{SCREEN_KEY}.{PAGE}.{FEED}.block{}.{row}",
-        at / BLOCK
-    ))
+    let page = format!("main.{SCREEN_KEY}.{PAGE}");
+    match app.lens {
+        Lens::Board => {
+            let row: usize = app.selection(Lens::Board)?.parse().ok()?;
+            let at = app.beats().iter().position(|beat| beat.row == row)?;
+            Some(format!("{page}.{FEED}.block{}.{row}", at / BLOCK))
+        }
+        Lens::Members => {
+            let name = app.selection(Lens::Members)?;
+            let group = app.swarm().seat(&name).and_then(|seat| {
+                GROUPS
+                    .iter()
+                    .find(|group| (group.holds)(seat.stage()))
+                    .map(|group| group.key)
+            });
+            Some(match group {
+                Some(group) => format!("{page}.{MEMBERS}.{group}.{name}"),
+                None => format!("{page}.{MEMBERS}.{name}"),
+            })
+        }
+        Lens::Overview | Lens::Tape => None,
+    }
 }
 
-fn members(app: &App) -> Node<Msg> {
+fn ran(app: &App, began: Ms, ended: Option<Ms>, calls: u64) -> AgentStats {
+    let lasted = ended.unwrap_or_else(|| app.now()).saturating_sub(began);
+    let ticking = ended.is_none() && app.ticking();
+    AgentStats {
+        tools: (calls > 0).then_some(calls),
+        age: ticking.then(|| i64::try_from(lasted).ok()).flatten(),
+        took: (!ticking).then_some(lasted),
+        ..AgentStats::default()
+    }
+}
+
+fn coordinator_row(app: &App, picked: bool, unfolded: bool) -> Node<Msg> {
     let swarm = app.swarm();
-    let now = app.now();
-    let mut table = selectable(Lens::Members, app, "Nobody is on the plan yet")
-        .col(Column::new("who", "Member").grow(1.0).priority(9.0))
-        .col(Column::new("state", "State").priority(8.0))
-        .col(Column::new("profile", "Profile").priority(5.0))
-        .col(Column::new("model", "Model").mono(true).priority(3.0))
-        .col(Column::new("doing", "Doing").priority(4.0))
-        .col(
-            Column::new("said", "Posts")
-                .align(TextAlign::End)
-                .mono(true)
-                .priority(2.0),
-        )
-        .col(
-            Column::new("heard", "Heard")
-                .align(TextAlign::End)
-                .mono(true)
-                .priority(1.0),
-        );
-    let led = match swarm {
-        Swarm::Open(open) => Some(open.led),
-        Swarm::Empty | Swarm::Closed(_) => None,
+    let phase = app.phase();
+    let status = match (swarm, phase) {
+        (Swarm::Closed(_), Phase::Error) => AgentStatus::Failed,
+        (Swarm::Closed(_), _) => AgentStatus::Done,
+        (_, Phase::Preflight) => AgentStatus::Parked,
+        (_, Phase::Stalled) => AgentStatus::Idle,
+        (Swarm::Open(_), _) => AgentStatus::Running,
+        (Swarm::Empty, _) => AgentStatus::Pending,
     };
-    table = table.row(
-        TableRow::new(swarm_tape::COORDINATOR)
-            .cell(
-                "who",
-                TextCell::new(swarm_tape::COORDINATOR)
-                    .icon("broadcast")
-                    .dot(if led.is_some() {
-                        Tone::Accent
-                    } else {
-                        Tone::Muted
-                    }),
-            )
-            .cell("state", Text::from(muted("coordinating")))
-            .cell("profile", "")
-            .cell("model", "")
-            .cell(
-                "doing",
-                Text::from(muted(text::headline(swarm, app.phase()))),
-            )
-            .cell("said", "")
-            .cell(
-                "heard",
-                led.map_or_else(String::new, |led| {
-                    format!("{} ago", text::span(now.saturating_sub(led)))
-                }),
-            ),
-    );
-    for name in app.members() {
-        let Some(seat) = swarm.seat(name) else {
-            continue;
-        };
-        let quiet = seat.quiet(now, app.limit);
-        let stage = seat.stage();
-        let doing = match seat.ended() {
-            Some((_, Ended::Done { summary, .. })) => first_line(summary),
-            Some((_, Ended::Failed { error, .. })) => first_line(error),
-            Some((_, Ended::Cancelled { reason, .. })) => first_line(reason),
-            None if quiet => format!("quiet · {}", seat.doing()),
-            None => seat.doing().to_owned(),
-        };
-        table = table.row(
-            TableRow::new(name)
-                .cell("who", TextCell::new(name).dot(stage_tone(stage, quiet)))
-                .cell(
-                    "state",
-                    Text::from(ui::span(text::stage_word(stage)).style(stage_style(stage, quiet))),
-                )
-                .cell("profile", seat.profile().unwrap_or_default())
-                .cell("model", seat.run().map_or("", |run| run.model.as_str()))
-                .cell("doing", Text::from(muted(doing)))
-                .cell("said", seat.said().to_string())
-                .cell(
-                    "heard",
-                    seat.heard().map_or_else(String::new, |heard| {
-                        format!("{} ago", text::span(now.saturating_sub(heard)))
-                    }),
+    let closed = matches!(swarm, Swarm::Closed(_));
+    let mut row = ui::agent(swarm_tape::COORDINATOR)
+        .key(swarm_tape::COORDINATOR)
+        .task(text::headline(swarm, phase))
+        .status(status)
+        .collapsible(true)
+        .collapsed(!unfolded)
+        .on_toggle(|collapsed| Msg::Fold(swarm_tape::COORDINATOR.to_owned(), collapsed));
+    if let Some((opened, heard)) = swarm.span() {
+        row = row.stats(ran(app, opened, closed.then_some(heard), 0));
+    }
+    if picked {
+        row = row.mark(Mark::Pick);
+    }
+    if unfolded {
+        row = row.child(
+            app.last_word(swarm_tape::COORDINATOR)
+                .and_then(|line| what(line).1)
+                .map_or_else(
+                    || ui::text(muted("No post yet")).key("last").into(),
+                    |body| -> Node<Msg> { ui::md(body.to_owned()).key("last").max(READING).into() },
                 ),
         );
     }
-    let detail = app
-        .selection(Lens::Members)
-        .map(|name| match swarm.seat(&name) {
-            Some(seat) => member_card(app, seat),
-            None => ui::card()
-                .icon("broadcast")
-                .head(swarm_tape::COORDINATOR)
-                .meta("Plans the work, offers the cast, starts the seats")
-                .child(
-                    app.last_word(swarm_tape::COORDINATOR)
-                        .and_then(|line| what(line).1)
-                        .map_or_else(
-                            || ui::text(muted("No post yet")).key("last").into(),
-                            |body| -> Node<Msg> {
-                                ui::md(body.to_owned()).key("last").max(READING).into()
-                            },
-                        ),
-                ),
-        });
-    beside("members", nodes![table], detail)
+    row.into()
 }
 
-fn member_card(app: &App, seat: SeatView<'_>) -> ui::Card<Msg> {
+fn member_row(app: &App, seat: SeatView<'_>, picked: bool, unfolded: bool) -> Node<Msg> {
     let now = app.now();
     let stage = seat.stage();
     let quiet = seat.quiet(now, app.limit);
     let name = seat.name().to_owned();
+    let status = match stage {
+        Stage::Planned | Stage::Cast => AgentStatus::Pending,
+        Stage::Active if quiet => AgentStatus::Idle,
+        Stage::Spawning | Stage::Active => AgentStatus::Running,
+        Stage::Done => AgentStatus::Done,
+        Stage::Failed => AgentStatus::Failed,
+        Stage::Cancelled => AgentStatus::Aborted,
+    };
+    let mut badges = vec![BadgeSpec::new(app.thread_title(seat.thread()))];
+    if let Some(heard) = seat.heard().filter(|_| quiet) {
+        let mut badge = BadgeSpec::new(format!("quiet {}", text::span(now.saturating_sub(heard))));
+        badge.tone = Some(Tone::Warning);
+        badges.push(badge);
+    }
+    let toggled = name.clone();
+    let mut row = ui::agent(name.clone())
+        .key(name.clone())
+        .task(seat.task())
+        .status(status)
+        .badges(badges)
+        .collapsible(true)
+        .collapsed(!unfolded)
+        .on_toggle(move |collapsed| Msg::Fold(toggled.clone(), collapsed));
+    if let Some(model) = seat
+        .run()
+        .map(|run| run.model.clone())
+        .filter(|model| !model.is_empty())
+        .or_else(|| app.profile_for(&name))
+    {
+        row = row.model(model);
+    }
+    if let Some(run) = seat.run() {
+        let ended = seat.ended().map(|(at, _)| at);
+        row = row.stats(ran(app, run.at, ended, app.calls(&name)));
+    }
+    if stage == Stage::Active && !seat.doing().is_empty() {
+        let tool = app.tool(&name).unwrap_or_default();
+        let intent = seat
+            .doing()
+            .strip_prefix(tool)
+            .map_or(seat.doing(), str::trim_start);
+        row = row.tool(AgentTool {
+            name: tool.to_owned(),
+            intent: Some(intent.to_owned()),
+            age: seat
+                .heard()
+                .filter(|_| app.ticking())
+                .and_then(|heard| i64::try_from(now.saturating_sub(heard)).ok()),
+        });
+    }
+    if picked {
+        row = row.mark(Mark::Pick);
+    }
+    if unfolded {
+        row = row.children(member_detail(app, seat));
+    }
+    row.into()
+}
+
+fn member_detail(app: &App, seat: SeatView<'_>) -> Vec<Node<Msg>> {
+    let now = app.now();
+    let stage = seat.stage();
+    let name = seat.name().to_owned();
     let mut facts = ui::kv()
         .key("facts")
-        .item(
-            "State",
-            ui::span(text::stage_word(stage)).style(stage_style(stage, quiet)),
-        )
         .item("Task", seat.task())
-        .item("Thread", seat.thread());
-    if let Some(profile) = seat.profile() {
+        .item("Thread", app.thread_title(seat.thread()));
+    if let Some(profile) = seat
+        .profile()
+        .map(str::to_owned)
+        .or_else(|| app.profile_for(&name))
+    {
         facts = facts.item("Profile", profile);
     }
     if let Some(run) = seat.run() {
-        let end = seat.ended().map_or(now, |(at, _)| at);
-        facts = facts
-            .item("Model", mono(run.model.clone()))
-            .item("Ran for", mono(text::span(end.saturating_sub(run.at))));
+        facts = facts.item("Model", mono(run.model.clone()));
     }
-    let mut card = ui::card()
-        .icon("user")
-        .head(name.clone())
-        .meta(seat.doing().to_owned())
-        .child(facts);
-    if app.can_act() && !stage.ended() {
-        card = card.end(
-            ui::button("Cancel seat…")
-                .key("cancel")
-                .variant("danger")
-                .size("sm")
-                .keys(["x"])
-                .on_click(Msg::AskCancel(name.clone())),
+    if seat.said() > 0 {
+        facts = facts.item("Posts", mono(seat.said().to_string()));
+    }
+    if let Some(heard) = seat.heard().filter(|_| !stage.ended()) {
+        facts = facts.item(
+            "Heard",
+            mono(format!("{} ago", text::span(now.saturating_sub(heard)))),
         );
     }
+    let said = app.last_word(&name).and_then(|line| what(line).1);
+    let mut detail: Vec<Node<Msg>> = nodes![facts];
     match seat.ended() {
-        Some((_, Ended::Done { summary, .. })) => {
-            card = card.child(ui::md(summary.clone()).key("result").max(READING));
+        Some((_, Ended::Done { summary, .. })) if said.is_none() => {
+            detail.push(ui::md(summary.clone()).key("result").max(READING).into());
         }
+        Some((_, Ended::Done { .. })) => {}
         Some((_, Ended::Failed { error, .. })) => {
-            card = card.child(ui::code(error.clone()).key("result"));
+            detail.push(ui::code(error.clone()).key("result").into());
         }
         Some((_, Ended::Cancelled { reason, .. })) => {
-            card = card.child(ui::text(muted(reason.clone())).key("result"));
+            detail.push(ui::text(muted(reason.clone())).key("result").into());
         }
         None => {}
     }
+    if let Some(body) = said {
+        detail.push(
+            ui::section()
+                .key("said")
+                .prop("head", "Last post")
+                .prop("collapsible", true)
+                .child(ui::md(body.to_owned()).key("text").max(READING))
+                .into(),
+        );
+    }
     if let Some(Event::Post { body, .. }) = app.brief(&name).map(|line| &line.e) {
-        card = card.child(
+        detail.push(
             ui::section()
                 .key("brief")
                 .prop("head", "Brief")
-                .prop("collapsed", stage.ended())
-                .child(ui::md(body.clone()).key("text").max(READING)),
+                .prop("collapsible", true)
+                .prop("collapsed", true)
+                .child(ui::md(body.clone()).key("text").max(READING))
+                .into(),
         );
     }
-    card
+    if app.can_act() && !stage.ended() {
+        detail.push(
+            ui::row()
+                .key("acts")
+                .child(
+                    ui::button("Cancel seat…")
+                        .key("cancel")
+                        .variant("danger")
+                        .size("sm")
+                        .keys(["x"])
+                        .on_click(Msg::AskCancel(name)),
+                )
+                .into(),
+        );
+    }
+    detail
+}
+
+struct Group {
+    key: &'static str,
+    label: &'static str,
+    holds: fn(Stage) -> bool,
+}
+
+const GROUPS: [Group; 3] = [
+    Group {
+        key: "working",
+        label: "Working",
+        holds: Stage::live,
+    },
+    Group {
+        key: "waiting",
+        label: "Waiting",
+        holds: Stage::waits,
+    },
+    Group {
+        key: "ended",
+        label: "Finished",
+        holds: Stage::ended,
+    },
+];
+
+fn members(app: &App) -> Node<Msg> {
+    let swarm = app.swarm();
+    let picked = app.selection(Lens::Members);
+    let chosen = |name: &str| picked.as_deref() == Some(name);
+    let open = |name: &str| app.unfolded.as_deref() == Some(name);
+    let mut list: Vec<Node<Msg>> = nodes![coordinator_row(
+        app,
+        chosen(swarm_tape::COORDINATOR),
+        open(swarm_tape::COORDINATOR),
+    )];
+    let seats: Vec<SeatView<'_>> = app
+        .members()
+        .into_iter()
+        .filter_map(|name| swarm.seat(name))
+        .collect();
+    for group in GROUPS {
+        let rows: Vec<Node<Msg>> = seats
+            .iter()
+            .filter(|seat| (group.holds)(seat.stage()))
+            .map(|seat| member_row(app, *seat, chosen(seat.name()), open(seat.name())))
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        list.push(
+            ui::section()
+                .key(group.key)
+                .head(spans![
+                    ui::span(group.label),
+                    muted(format!("  {}", rows.len()))
+                ])
+                .prop("collapsible", true)
+                .children(rows)
+                .into(),
+        );
+    }
+    ui::scroll()
+        .key(MEMBERS)
+        .gap("sm")
+        .grow(1.0)
+        .basis(0.0)
+        .children(list)
+        .into()
 }
 
 fn tape(app: &App) -> Node<Msg> {
@@ -1243,6 +1358,24 @@ fn legend(app: &App, phase: Phase) -> ui::Row<Msg> {
             muted(" confirm cast  "),
             key("tab"),
             muted(" lenses  "),
+            key("q"),
+            muted(" quit"),
+        ]
+    } else if app.lens == Lens::Members {
+        spans![
+            key("tab"),
+            muted(" lenses  "),
+            key("j"),
+            key("k"),
+            muted(" move  "),
+            key("enter"),
+            muted(" open  "),
+            key("x"),
+            muted(" cancel seat  "),
+            key("space"),
+            muted(" play  "),
+            key("end"),
+            muted(" live  "),
             key("q"),
             muted(" quit"),
         ]

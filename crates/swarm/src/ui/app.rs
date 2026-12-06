@@ -63,6 +63,7 @@ pub enum Msg {
     Live,
     Speed,
     Demo,
+    Fold(String, bool),
     Recast(String, String),
     Confirm,
     AskClose,
@@ -120,6 +121,7 @@ pub struct App {
     pub wall: Ms,
     pub roaming: bool,
     pub tall: bool,
+    pub unfolded: Option<String>,
     index: Vec<Beat>,
     indexed: usize,
     scanned: usize,
@@ -149,6 +151,7 @@ impl App {
             wall: store::now(),
             roaming: false,
             tall: false,
+            unfolded: None,
             index: Vec::new(),
             indexed: 0,
             scanned: 0,
@@ -254,6 +257,44 @@ impl App {
                 .find_map(|row| row.applied().map(|line| line.t))
                 .unwrap_or(self.wall),
         }
+    }
+
+    pub fn ticking(&self) -> bool {
+        self.live() && !matches!(self.source, Source::Demo { .. })
+    }
+
+    pub fn calls(&self, seat: &str) -> u64 {
+        let shown = self.rows();
+        let through = |rows: Option<&Vec<usize>>| {
+            rows.map_or(0, |rows| rows.partition_point(|row| *row < shown))
+        };
+        let signed_off = self
+            .swarm()
+            .seat(seat)
+            .is_some_and(|seat| matches!(seat.stage(), Stage::Done | Stage::Failed));
+        through(self.wrote.get(seat))
+            .saturating_sub(through(self.said.get(seat)))
+            .saturating_sub(usize::from(signed_off)) as u64
+    }
+
+    pub fn tool(&self, seat: &str) -> Option<&str> {
+        let rows = self.wrote.get(seat)?;
+        let shown = rows.partition_point(|row| *row < self.rows());
+        rows[..shown]
+            .iter()
+            .rev()
+            .find_map(|row| match &self.reel.rows()[*row].applied()?.e {
+                Event::Note { tool, .. } => Some(tool.as_deref()),
+                _ => None,
+            })?
+    }
+
+    pub fn thread_title(&self, id: &str) -> String {
+        self.swarm()
+            .threads()
+            .iter()
+            .find(|thread| thread.id == id)
+            .map_or_else(|| id.to_owned(), |thread| thread.title.clone())
     }
 
     pub fn phase(&self) -> Phase {
@@ -530,16 +571,20 @@ impl App {
                 }
             }
             Msg::Open(Lens::Tape | Lens::Overview, id) => {
-                self.pick(Lens::Members, Some(id));
-                if self
-                    .swarm()
-                    .seat(self.picked(Lens::Members).unwrap_or_default())
-                    .is_some()
-                {
+                if self.swarm().seat(&id).is_some() {
                     self.lens = Lens::Members;
+                    self.unfolded = Some(id.clone());
                 }
+                self.pick(Lens::Members, Some(id));
             }
-            Msg::Open(Lens::Members, id) => self.pick(Lens::Members, Some(id)),
+            Msg::Open(Lens::Members, id) => {
+                let folds = self.unfolded.as_deref() == Some(id.as_str());
+                self.update(Msg::Fold(id, folds));
+            }
+            Msg::Fold(id, collapsed) => {
+                self.unfolded = (!collapsed).then(|| id.clone());
+                self.pick(Lens::Members, Some(id));
+            }
             Msg::Seek(beat) => {
                 self.play = None;
                 self.seek(beat);
@@ -609,6 +654,7 @@ impl App {
         *self.drawn.borrow_mut() = Drawn::default();
         self.draft.clear();
         self.picked = [None, None, None, None];
+        self.unfolded = None;
         self.ask = None;
         self.go_live();
         self.load();

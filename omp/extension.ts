@@ -226,7 +226,7 @@ export default function swarm(pi: ExtensionAPI) {
 				const doing = describe(inner);
 				if (doing && doing !== running.doing) {
 					running.doing = doing;
-					append(note(running.seat, doing));
+					append(note(running.seat, doing, inner.toolName ?? ""));
 				}
 				return;
 			}

@@ -265,7 +265,7 @@ impl Open {
                     model,
                 },
             ) => self.spawn(seat, profile, model, at)?,
-            (Actor::Seat(name), Event::Note { text }) => self.note(name, text, at)?,
+            (Actor::Seat(name), Event::Note { text, .. }) => self.note(name, text, at)?,
             (by, Event::Post { to, .. }) => self.post(by, to, at)?,
             (Actor::Seat(name), Event::Done { summary }) => {
                 self.end(name, at, |run| Ended::Done {

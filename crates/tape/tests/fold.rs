@@ -210,6 +210,7 @@ fn a_seat_runs_once_and_ends_for_good() {
             "ada",
             Event::Note {
                 text: "Reading".into(),
+                tool: None,
             },
         ))
         .expect("note");
@@ -232,6 +233,7 @@ fn a_seat_runs_once_and_ends_for_good() {
             "ada",
             Event::Note {
                 text: "more".into(),
+                tool: None,
             },
         ),
         line(
@@ -268,7 +270,14 @@ fn a_seat_runs_once_and_ends_for_good() {
 fn only_the_seat_itself_reports_its_work() {
     let mut swarm = running();
     assert_eq!(
-        swarm.apply(&line(5, "bo", Event::Note { text: "x".into() })),
+        swarm.apply(&line(
+            5,
+            "bo",
+            Event::Note {
+                text: "x".into(),
+                tool: None,
+            }
+        )),
         Err(Why::NotLive)
     );
     assert_eq!(
@@ -282,7 +291,14 @@ fn only_the_seat_itself_reports_its_work() {
         Err(Why::Actor)
     );
     assert_eq!(
-        swarm.apply(&line(5, "ghost", Event::Note { text: "x".into() })),
+        swarm.apply(&line(
+            5,
+            "ghost",
+            Event::Note {
+                text: "x".into(),
+                tool: None,
+            }
+        )),
         Err(Why::UnknownSeat)
     );
     assert_eq!(
@@ -385,6 +401,7 @@ fn stalled_is_derived_from_the_clock() {
             "ada",
             Event::Note {
                 text: "Building".into(),
+                tool: None,
             },
         ))
         .expect("note");
@@ -541,8 +558,22 @@ fn beats_skip_notes_and_rejections() {
         line(2, "coordinator", offer(&[("ada", "swift")])),
         line(3, "user", confirm(&[("ada", "swift")])),
         line(4, "coordinator", spawn("ada", "swift")),
-        line(5, "ada", Event::Note { text: "a".into() }),
-        line(6, "ghost", Event::Note { text: "b".into() }),
+        line(
+            5,
+            "ada",
+            Event::Note {
+                text: "a".into(),
+                tool: None,
+            },
+        ),
+        line(
+            6,
+            "ghost",
+            Event::Note {
+                text: "b".into(),
+                tool: None,
+            },
+        ),
         line(
             7,
             "ada",

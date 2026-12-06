@@ -40,6 +40,10 @@ Then, in omp:
 
 ![Pre-flight: five seats, a recommended profile for each, and one button](docs/preflight.png)
 
+![Members: two seats working with the tool each one runs, one waiting, two finished](docs/members.png)
+
+Members shows one row per seat: its thread, its task, its model, its tool calls and its time. A working seat also shows the tool it runs now and why. Enter opens a member: its facts, its last post and its brief.
+
 The plugin brings the `/swarm` command, the `swarm` skill the coordinator follows, and an extension that turns omp's own subagent events into tape lines. It adds about a microsecond to each tool call a worker makes.
 
 Tern users can also link `tern/` (`tern plugin link tern`) for two palette commands: open the panel, play the demo.
@@ -54,7 +58,8 @@ Tern users can also link `tern/` (`tern plugin link tern`) for two palette comma
 | `←`, `→` | Step one line back or forward |
 | `Home`, `End` | The start of the tape, and live |
 | `s` | Playback speed |
-| `Enter` | Confirm the cast in pre-flight; on the Board, move the playhead to the selected post |
+| `Enter` | Confirm the cast in pre-flight; in Members, open or close the selected member; on the Board, move the playhead to the selected post |
+| `x` | In Members, cancel the selected seat |
 | `q` | Quit |
 
 ## The robot
@@ -84,7 +89,7 @@ swarm close "Readable errors, 14 fixtures"
 - **The rules are proved.** `proofs/` models the fold in Lean 4 and proves, for every possible tape, that a finished seat never changes, that no seat runs on a model the user did not confirm, and that a closed swarm holds no running seat. The Rust fold replays 16,000 lines generated from that model and must agree on each one.
 - **The races are checked.** `spec/` is a TLA+ model of the tape with writers that append anything at any time. TLC finds no way to start two workers for one seat. The same model with a dispatcher that checks first and acts later breaks within eight states, which is why a spawn is a claim written to the tape and read back.
 - **One test tries to break it.** 64 writers at full speed, torn lines, forged authors, readers killed and restarted. Every reader must end on the same state, line for line.
-- **It is fast, and the numbers are in [BENCH.md](BENCH.md)**, shortfalls included. A key press reaches a frame in 82 µs. The panel draws no frames at rest.
+- **It is fast, and the numbers are in [BENCH.md](BENCH.md)**, shortfalls included. A key press reaches a frame in 61 µs. The panel draws no frames at rest.
 - **It ran for real.** One Opus coordinator directed 18 DeepSeek seats through the panel to build a small flashcards site: 26 minutes, 84 passing tests, two casts confirmed with Enter. Every claim, brief, progress note and result is on the tape. That run found eight things to fix; a second run checked the fixes.
 
 One limit to know: the tape trusts whoever writes `by: user`. `swarm confirm` refuses to run in an agent's shell, and in omp the extension also stops the model from confirming the cast, steering a finished seat or touching the tape file. That stops an honest model. It is not a sandbox.
