@@ -1,6 +1,8 @@
 mod bench;
 mod cmd;
+mod otel;
 mod profiles;
+mod report;
 mod store;
 mod text;
 mod ui;

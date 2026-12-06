@@ -18,6 +18,8 @@ pub const HELP: &str = "swarm: one tape, folded.
   swarm ui [--demo] [--still]             the panel (in Tern); text elsewhere. --still: no motion
   swarm status [--json]                   the swarm as the tape has it
   swarm path                              the tape this directory points at
+  swarm report                            one Markdown page about the swarm, open or closed
+  swarm export --otel                     the tape as an OTLP/JSON trace on stdout
 
 coordinator
   swarm plan [--new] < plan.json          goal, threads and seats; --new opens a tape (at --tape when given)
@@ -404,6 +406,8 @@ pub fn run(args: &Args) -> Outcome {
         "profiles" => list_profiles(args)?,
         "note" => note(args)?,
         "ui" => crate::ui::run(args)?,
+        "report" => crate::report::run(args)?,
+        "export" => crate::otel::run(args)?,
         "bench" => crate::bench::run(args.has("frames"))?,
         "demo" => {
             use std::io::Write;
