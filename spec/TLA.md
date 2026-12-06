@@ -12,7 +12,7 @@
 - **Done** carries `proved`, whether a passing check came with the line. A seat with a check can only be Done with `proved`. The Done life records it.
 - **Usage and budget**: `note`, `done` and `fail` by a seat may carry a usage, which replaces the seat's. A `note` by the coordinator is always accepted; its usage replaces `lead`. `spent` is `lead` plus the usage of every seat. The swarm is `broke` when `budget` is not 0 and `spent` is at or over it. `confirm` may carry a budget, and may have an empty cast when it does.
 - **Decisions**: `decide` is accepted when its key is good, its text is not blank, and a seat sender is live. The state keeps, per good key, who wrote the latest decision. A seat sender becomes Active.
-- **The adversary**: `Adversary` appends any line of `FullLines` (every actor times every event). It is written as "any accepted line" plus "one rejected line". Every rejected line leaves all state except the tape unchanged, so one stands for all. `SwarmFull` runs the literal form (`FullAlphabet = TRUE`) and reaches the same number of states as the split form.
+- **The adversary**: `Adversary` appends any line of `FullLines` (every actor times every event). In the literal form (`FullAlphabet = TRUE`: `SwarmFull` and every mutant) it tries all of them, and the fold accepts or rejects each. The other form is written as "any accepted line" plus "one rejected line". Every rejected line leaves all state except the tape unchanged, so one stands for all. The accepted lines are not found by running the fold on all of `FullLines` in every state. They are drawn from `Candidates(swarm)`: lines whose actor may write that kind of event (`Writers`, and a seat only while it is live) with an event of the right shape (a plan whose seats name its threads, a `decide` with a good key and a real text, no line at all once the swarm is Closed, only a plan while it is Empty). Each candidate goes through `Apply`, and one that leaves the swarm as it was is not written (`Visible`): it would change only the tape, which the view leaves out. A `confirm` and a `spawn` are kept, since they also set `lastConfirm` and `spawns`. `CandidatesComplete` is what makes this sound. In every reachable state, every line of `FullLines` that `Apply` accepts is a candidate. It is checked in `SwarmReduced`, `SwarmFull`, `SwarmCover`, `SwarmOrder`, `SwarmProof` and `SwarmBudget`. `SwarmFull` runs the literal form and reaches the same number of states as the split form. The mutants run the literal form too, so a rule that is broken is caught by the property that names it and not by a gap in the candidates; three more mutants break `Candidates` itself.
 - **Honest writers**: the coordinator (`CoordinatorWrites`, `CoordinatorClose`) and the user (`UserWrites`) append only lines the fold accepts. With the adversary on they add nothing, because the adversary can write the same lines, so they are switched off there (`~AdversaryOn`). `CoordinatorClose` stays on, so the property about it can name the step.
 - **Dispatchers**: while the swarm is Open, `Claim` appends a `spawn` for any seat and profile, as a dispatcher with a stale view would, and records whether the fold accepted that very line. `Verify` starts the worker process only if it did. `Forget` models a dispatcher that dies in between.
 - **Workers**: each seat's process, while `running[s] > 0`, writes notes, posts and decisions, writes `done` or `fail` and exits, or crashes without writing anything.
@@ -43,6 +43,17 @@ The new rules add one switch per feature, and a feature multiplies the lines the
 
 The safety configurations use `SYMMETRY` over seats, dispatchers, threads, paths and keys. The liveness ones do not. State counts under symmetry vary by a couple of hundred from run to run.
 
+## What the checking time is made of
+
+TLC interprets the specification, so the time of a run is the number of operators it evaluates for each state it generates, not the number of states. Where the time went, and what was done:
+
+- **The adversary.** In every state it used to run `Apply` on all of `FullLines` and keep the accepted lines: 648 lines in `SwarmThreads`, 135 million calls in the whole run, and about half of the transitions it produced were accepted lines that changed nothing the view keeps. It now runs `Apply` on `Candidates` and drops those lines (see "The adversary"). `CandidatesComplete` stands guard over the pruning.
+- **A feature that is switched off.** A plan went through `Fits` and built its replanned seats twice, with ordering and paths off, where every check is true by construction. `KnownAfter` and `NoLoops` now return at once when `OrderingOn` is `FALSE`, `NoCollisions` when `Paths` is empty, and the replanned seats are built once. The model is the same: with ordering off every `after` is empty, and with no paths no two seats own the same element.
+- **Work done twice or on every state.** `Write` and the adversary share `Written`, so a line is applied once. The sets that depend on constants only (`UnstartedStates`, `LiveStates`, `LifeSteps`) are named once, not rebuilt in each state, and `SeatCountsConserved` counts the ended seats once.
+- **Trace validation.** TLC evaluates every definition that depends on constants only, at startup, whether or not anything uses it. `Symmetry` is one: it is `Permutations` of the path elements, and a real run (`textkit`) has 11 of them, which is 39,916,800 permutations and 76 of the 87 seconds. A trace has no use for symmetry, so `SwarmTrace.tla` defines `NoSymmetry == {}` and the generated configuration says `Symmetry <- NoSymmetry`. `textkit` takes 4 seconds.
+
+What is left is TLC's interpreter. In `SwarmThreads`, three quarters of the CPU time is in expression evaluation, and more than about 12 workers gain little. Checking the properties costs about as much as exploring the states: in a 72,000-state probe of that model, 18 s with them and 10 s without.
+
 ## Constants
 
 | config | Seats | Profiles | Threads | Needs | Covers | Dispatchers | Adversary |
@@ -55,6 +66,7 @@ The safety configurations use `SYMMETRY` over seats, dispatchers, threads, paths
 | `SwarmReduced`, `SwarmFull` | a b | p | x y | basic extra | p: basic | d1 | on |
 | `SwarmOrder`, `SwarmProof` | a b | p | x | basic | p: basic | d1 d2 | on |
 | `SwarmBudget` | a b | p | x | basic | p: basic | d1 | on |
+| `SwarmCover` | a | p | x | basic | p: basic | d1 | on |
 
 `SwarmLive` and `SwarmReapCancelled` are the same model with `ReaperStopsAllEnded` `TRUE` and `FALSE`.
 
@@ -66,6 +78,7 @@ The features, per configuration:
 | `SwarmOrder` | m | `TRUE` | `FALSE` | none | none | none |
 | `SwarmProof` | none | `FALSE` | `TRUE` | none | none | k |
 | `SwarmBudget` | none | `FALSE` | `FALSE` | 1 2 | 0 1 2 | none |
+| `SwarmCover` | m | `TRUE` | `TRUE` | 1 | 1 | k |
 
 `OrderingOn` lets a plan entry carry any `after`; off, it is always empty. `ChecksOn` lets a plan entry carry a check and a `done` line carry a passing one; off, neither does. A usage or a budget is only written when `Costs` or `Budgets` has a value. `Keys` is the set of good keys; with none, every `decide` is rejected.
 
@@ -91,13 +104,14 @@ The features, per configuration:
 | `StartedSeatsKeepTheirTerms` | action | a started seat keeps `need`, `after`, `owns` and `check` through every step | every safety configuration; not vacuous in `SwarmOrder`, `SwarmProof` |
 | `UsageOnlyByItsOwner` | action | a seat's usage changes only by a line from that seat, and `lead` only by a `note` of the coordinator | every safety configuration; not vacuous in `SwarmBudget` |
 | `OnlyGoodDecisions` | action | `decisions` change only by an accepted `decide` with a good key and a text that is not blank, and record its author | every safety configuration; not vacuous in `SwarmProof` |
+| `CandidatesComplete` | invariant | every line of `FullLines` that the fold accepts is one the adversary can draw (see "The adversary") | `SwarmReduced`, `SwarmFull`, `SwarmCover`, `SwarmOrder`, `SwarmProof`, `SwarmBudget` |
 | `EndedSeatProcessStops` | liveness | I10: a process whose seat is ended, or whose swarm is closed, is stopped | `SwarmLive` |
 | `ClosedSwarmGoesQuiet` | liveness | after Closed, every process stops for good | `SwarmLive` |
 | `CoordinatorCloseGoesQuiet` | liveness | if the coordinator closes, the swarm is Closed and every process stops | `SwarmLive` |
 | `OpenSwarmEventuallyCloses`, `OpenSwarmGoesQuiet` | liveness | with `WF(CoordinatorClose)`, an open swarm closes and its processes stop | `SwarmLiveClose` |
 | no deadlock | TLC deadlock check | I11 | `SwarmQuiet` |
 
-The safety configurations are `Swarm`, `SwarmThreads`, `SwarmOrder`, `SwarmProof`, `SwarmBudget`, `SwarmQuiet`, `SwarmReduced`, `SwarmFull`. A property whose feature is off holds trivially there.
+The safety configurations are `Swarm`, `SwarmThreads`, `SwarmOrder`, `SwarmProof`, `SwarmBudget`, `SwarmQuiet`, `SwarmReduced`, `SwarmFull`, `SwarmCover`. A property whose feature is off holds trivially there. `SwarmCover` has one seat, so it checks nothing about two seats together; it exists so that `CandidatesComplete` meets every feature at once, where the other configurations meet one at a time.
 
 Fairness (`Spec`): weak fairness of `Reap(s)` for each seat, nothing else. Workers may run forever, the adversary may write forever, a dispatcher may stall. `FairCloseSpec` adds weak fairness of `CoordinatorClose`.
 
@@ -105,30 +119,32 @@ Fairness (`Spec`): weak fairness of `Reap(s)` for each seat, nothing else. Worke
 
 ## Results
 
-`bash spec/check.sh` on this machine (32 cores, with other builds running at the same time, so the times are an upper bound):
+`bash spec/check.sh` on this machine (32 cores, load average 10 to 17 from other work during the run, so the times are an upper bound):
 
 | config | outcome | distinct states | time |
 |---|---|---|---|
-| `Swarm` | no error | 231,205 | 31 s |
-| `SwarmThreads` | no error | 208,801 | 74 s |
-| `SwarmOrder` | no error | 35,809 | 21 s |
-| `SwarmProof` | no error | 116,813 | 16 s |
-| `SwarmBudget` | no error | 131,185 | 13 s |
-| `SwarmLive` | no error | 144,505 | 32 s |
-| `SwarmLiveClose` | no error | 20,401 | 8 s |
-| `SwarmQuiet` | no error, no deadlock | 113,893 | 15 s |
-| `SwarmReduced` | no error | 10,979 | 6 s |
-| `SwarmFull` | no error, same 10,979 | 10,979 | 12 s |
-| `SwarmStrict` | deadlock, exit 11 (control) | 354 | 2 s |
-| `SwarmReapCancelled` | liveness violated, exit 13 (control) | 26,285 | 4 s |
-| `SwarmNaive` | `AtMostOneProcessPerSeat` violated, exit 12 | 14,045 | 2 s |
-| `SwarmNaiveStale` | `ProcessBackedBySpawn` violated, exit 12 | 3,624 | 2 s |
+| `Swarm` | no error | 231,205 | 12 s |
+| `SwarmThreads` | no error | 208,801 | 21 s |
+| `SwarmOrder` | no error | 35,809 | 14 s |
+| `SwarmProof` | no error | 116,813 | 9 s |
+| `SwarmBudget` | no error | 131,185 | 10 s |
+| `SwarmLive` | no error | 144,505 | 21 s |
+| `SwarmLiveClose` | no error | 20,401 | 6 s |
+| `SwarmQuiet` | no error, no deadlock | 113,893 | 7 s |
+| `SwarmReduced` | no error | 10,979 | 4 s |
+| `SwarmFull` | no error, same 10,979 | 10,979 | 8 s |
+| `SwarmCover` | no error | 23,585 | 3 s |
+| `SwarmStrict` | deadlock, exit 11 (control) | 312 | 1 s |
+| `SwarmReapCancelled` | liveness violated, exit 13 (control) | 54,244 | 5 s |
+| `SwarmNaive` | `AtMostOneProcessPerSeat` violated, exit 12 | 15,211 | 1 s |
+| `SwarmNaiveStale` | `ProcessBackedBySpawn` violated, exit 12 | 3,456 | 2 s |
 | trace `honest` | ok, 23 steps | 24 | 3 s |
+| trace `textkit` | ok, 96 steps | 97 | 4 s |
 | trace `control` | no step fits at step 7 of 7, exit 1 (control) | 7 | 1 s |
 
-Total 242 s.
+Total 132 s. The distinct states of a run that stops at an error (the four controls) vary from run to run, as the search ends when a worker finds the error. The same script on the previous version took 308 s under the same load (`SwarmThreads` 71 s, `trace textkit` 75 s).
 
-`bash spec/mutants.sh` copies `Swarm.tla`, breaks one rule with `sed`, and checks that TLC reports the property that should catch it. All 20 mutants are caught in 38 s:
+`bash spec/mutants.sh` copies `Swarm.tla`, breaks one rule with `sed`, and checks that TLC reports the property that should catch it. All 23 mutants are caught in 41 s. Each runs the literal adversary (`FullAlphabet = TRUE`), except the two that break the reaper, which has nothing to do with which lines the fold accepts:
 
 | mutant | what it breaks | caught by |
 |---|---|---|
@@ -152,6 +168,9 @@ Total 242 s.
 | `replan-moves-started-owns` | a replan that gives a started seat new `owns` | `StartedSeatsKeepTheirTerms` |
 | `confirm-budget-by-anyone` | a budget-only `confirm` accepted from anyone | `BudgetOnlyByUser` |
 | `decide-accepts-blank` | a decision with a blank text | `OnlyGoodDecisions` |
+| `candidates-miss-decides` | an adversary that never proposes a `decide` | `CandidatesComplete` |
+| `candidates-miss-seat-writers` | an adversary that never proposes a line from a seat | `CandidatesComplete` |
+| `candidates-miss-first-plan` | an adversary that never proposes the first plan | `CandidatesComplete` |
 
 Each mutant runs with the features it needs switched on (`spawn-ignores-after` with `OrderingOn`, `plan-accepts-collision` with one path, and so on), set in `mutants.sh`.
 

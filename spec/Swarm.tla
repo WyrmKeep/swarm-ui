@@ -30,13 +30,15 @@ Actors == {User, Coordinator} \cup Seats
 
 LifeStates == {"planned", "cast", "spawning", "active", "done", "failed", "cancelled"}
 EndedStates == {"done", "failed", "cancelled"}
+UnstartedStates == {"planned", "cast"}
+LiveStates == {"spawning", "active"}
 
 LifeIn(st, p) == [st |-> st, prof |-> p, proved |-> FALSE]
 
 PlannedLife == LifeIn("planned", Nil)
 
-Started(life) == life.st \notin {"planned", "cast"}
-Live(life) == life.st \in {"spawning", "active"}
+Started(life) == life.st \notin UnstartedStates
+Live(life) == life.st \in LiveStates
 Ended(life) == life.st \in EndedStates
 
 Settle(life) ==
@@ -112,6 +114,14 @@ PermittedLines == {l \in FullLines : l.by \in Writers(l.e.kind)}
 
 RefusedLine == [by |-> User, e |-> [kind |-> "badplan"]]
 
+WellFormedPlanEvents ==
+    UNION {[kind : {"plan"}, threads : {t},
+            seats : [Seats -> {Nil} \cup [thread : t, need : Needs, after : Afters,
+                                          owns : SUBSET Paths, check : Proofs]]] :
+        t \in SUBSET Threads}
+
+GoodDecideEvents == {[kind |-> "decide", key |-> k, blank |-> FALSE] : k \in Keys}
+
 EmptySwarm ==
     [tag |-> "empty", threads |-> {}, profiles |-> {}, seats |-> [s \in Seats |-> Nil],
      budget |-> NoBudget, lead |-> Unspent, decisions |-> [k \in Keys |-> Nil]]
@@ -138,12 +148,12 @@ Unblocked(seats, free) ==
     LET next == free \cup {s \in Named(seats) : seats[s].after \subseteq free}
     IN IF next = free THEN free ELSE Unblocked(seats, next)
 
-KnownAfter(seats) == \A s \in Named(seats) : seats[s].after \subseteq Named(seats)
+KnownAfter(seats) == ~OrderingOn \/ \A s \in Named(seats) : seats[s].after \subseteq Named(seats)
 
-NoLoops(seats) == Unblocked(seats, {}) = Named(seats)
+NoLoops(seats) == ~OrderingOn \/ Unblocked(seats, {}) = Named(seats)
 
 NoCollisions(seats) ==
-    \A s, t \in Named(seats) :
+    Paths = {} \/ \A s, t \in Named(seats) :
         (/\ s /= t
          /\ ~Ended(seats[s].life)
          /\ ~Ended(seats[t].life)
@@ -181,8 +191,6 @@ ReplanSeat(sw, plan, s) ==
                 ELSE Nil
 
 ReplanSeats(sw, plan) == [s \in Seats |-> ReplanSeat(sw, plan, s)]
-
-Replan(sw, plan) == [sw EXCEPT !.threads = plan.threads, !.seats = ReplanSeats(sw, plan)]
 
 OfferValid(sw, offer) ==
     \A s \in Seats :
@@ -244,8 +252,9 @@ ApplyOpen(sw, by, e) ==
     CASE e.kind = "close" ->
             IF by \in {User, Coordinator} THEN CloseSwarm(sw) ELSE Nil
       [] e.kind = "plan" ->
-            IF by = Coordinator /\ WellFormed(e) /\ ~Strands(sw, e) /\ Fits(ReplanSeats(sw, e))
-                THEN Replan(sw, e)
+            IF by = Coordinator /\ WellFormed(e) /\ ~Strands(sw, e)
+                THEN LET seats == ReplanSeats(sw, e)
+                     IN IF Fits(seats) THEN [sw EXCEPT !.threads = e.threads, !.seats = seats] ELSE Nil
                 ELSE Nil
       [] e.kind = "offer" ->
             IF by = Coordinator /\ OfferValid(sw, e)
@@ -310,7 +319,26 @@ Apply(sw, line) ==
 
 Accepted(sw, line) == Apply(sw, line) /= Nil
 
-After(sw, line) == IF Apply(sw, line) = Nil THEN sw ELSE Apply(sw, line)
+After(sw, line) ==
+    LET result == Apply(sw, line)
+    IN IF result = Nil THEN sw ELSE result
+
+Eligible(sw, kind) == {a \in Writers(kind) : a \in Seats => SeatLive(sw, a)}
+
+LinesOf(sw, kind, events) == [by : Eligible(sw, kind), e : events]
+
+OpenCandidates(sw) ==
+    LinesOf(sw, "plan", WellFormedPlanEvents) \cup LinesOf(sw, "offer", OfferEvents)
+    \cup LinesOf(sw, "confirm", ConfirmEvents) \cup LinesOf(sw, "spawn", SpawnEvents)
+    \cup LinesOf(sw, "note", NoteEvents) \cup LinesOf(sw, "post", PostEvents)
+    \cup LinesOf(sw, "decide", GoodDecideEvents) \cup LinesOf(sw, "done", DoneEvents)
+    \cup LinesOf(sw, "fail", FailEvents) \cup LinesOf(sw, "cancel", CancelEvents)
+    \cup LinesOf(sw, "close", CloseEvents)
+
+Candidates(sw) ==
+    CASE sw.tag = "open" -> OpenCandidates(sw)
+      [] sw.tag = "empty" -> LinesOf(sw, "plan", WellFormedPlanEvents)
+      [] OTHER -> {}
 
 RECURSIVE FoldFrom(_, _)
 FoldFrom(sw, lines) ==
@@ -330,9 +358,8 @@ Init ==
     /\ coordinatorClosed = FALSE
     /\ disp = [d \in Dispatchers |-> IdleDispatcher]
 
-Write(line) ==
-    LET result == Apply(swarm, line)
-        ok == result /= Nil
+Written(line, result) ==
+    LET ok == result /= Nil
     IN /\ tape' = Append(tape, line)
        /\ swarm' = IF ok THEN result ELSE swarm
        /\ lastConfirm' =
@@ -345,13 +372,21 @@ Write(line) ==
                 THEN [spawns EXCEPT ![line.e.seat] = Bump(@)]
                 ELSE spawns
 
+Write(line) == Written(line, Apply(swarm, line))
+
 KeepTape == UNCHANGED <<tape, swarm, spawns, lastConfirm, coordinatorClosed>>
 
 AdversaryAnyLine ==
     \E line \in FullLines : Write(line)
 
+Visible(line, result) == result /= swarm \/ line.e.kind \in {"confirm", "spawn"}
+
 AdversaryAcceptedLine ==
-    \E line \in FullLines : Accepted(swarm, line) /\ Write(line)
+    \E line \in Candidates(swarm) :
+        LET result == Apply(swarm, line)
+        IN /\ result /= Nil
+           /\ Visible(line, result)
+           /\ Written(line, result)
 
 AdversaryRefusedLine == Write(RefusedLine)
 
@@ -499,6 +534,8 @@ Present == {s \in Seats : swarm.seats[s] /= Nil}
 
 CountIn(st) == Cardinality({s \in Present : swarm.seats[s].life.st = st})
 
+EndedCount == Cardinality({s \in Present : Ended(swarm.seats[s].life)})
+
 LifeShape(life) ==
     /\ life.st \in LifeStates
     /\ life.proved \in BOOLEAN
@@ -540,6 +577,8 @@ Homes ==
 
 Replay == swarm = FoldFrom(EmptySwarm, tape)
 
+CandidatesComplete == \A line \in FullLines : Accepted(swarm, line) => line \in Candidates(swarm)
+
 Conservation ==
     CountIn("planned") + CountIn("cast") + CountIn("spawning") + CountIn("active")
     + CountIn("done") + CountIn("failed") + CountIn("cancelled") = Cardinality(Present)
@@ -577,21 +616,25 @@ Proof ==
 
 Last(lines) == lines[Len(lines)]
 
-Appended == tape' /= tape /\ tape' = Append(tape, Last(tape'))
+Appended == Len(tape') = Len(tape) + 1 /\ tape' = Append(tape, Last(tape'))
+
+AppendsKind(kind) == Len(tape') > 0 /\ Last(tape').e.kind = kind /\ Appended
+
+LifeSteps ==
+    {<<"planned", "planned">>, <<"planned", "cast">>, <<"planned", "cancelled">>,
+     <<"cast", "cast">>, <<"cast", "planned">>, <<"cast", "spawning">>,
+     <<"cast", "cancelled">>,
+     <<"spawning", "spawning">>, <<"spawning", "active">>, <<"spawning", "done">>,
+     <<"spawning", "failed">>, <<"spawning", "cancelled">>,
+     <<"active", "active">>, <<"active", "done">>, <<"active", "failed">>,
+     <<"active", "cancelled">>,
+     <<"done", "done">>, <<"failed", "failed">>, <<"cancelled", "cancelled">>}
 
 LifeMoves(old, new) ==
-    /\ <<old.st, new.st>> \in
-        {<<"planned", "planned">>, <<"planned", "cast">>, <<"planned", "cancelled">>,
-         <<"cast", "cast">>, <<"cast", "planned">>, <<"cast", "spawning">>,
-         <<"cast", "cancelled">>,
-         <<"spawning", "spawning">>, <<"spawning", "active">>, <<"spawning", "done">>,
-         <<"spawning", "failed">>, <<"spawning", "cancelled">>,
-         <<"active", "active">>, <<"active", "done">>, <<"active", "failed">>,
-         <<"active", "cancelled">>,
-         <<"done", "done">>, <<"failed", "failed">>, <<"cancelled", "cancelled">>}
+    /\ <<old.st, new.st>> \in LifeSteps
     /\ Started(old) => new.prof = old.prof
     /\ Ended(old) => new = old
-    /\ (new.st = "cancelled" /\ old.st \in {"planned", "cast"}) => new.prof = Nil
+    /\ (new.st = "cancelled" /\ old.st \in UnstartedStates) => new.prof = Nil
 
 LifeOnlyMovesForward ==
     [][ /\ swarm.tag = "closed" => swarm' = swarm
@@ -611,7 +654,7 @@ LifeOnlyMovesForward ==
             \A s \in Seats :
                 (swarm.seats[s] /= Nil /\ swarm'.seats[s] /= Nil
                     /\ swarm.seats[s].life.st = "cast" /\ swarm'.seats[s].life.st = "planned")
-                    => (Appended /\ Last(tape').e.kind = "plan")
+                    => AppendsKind("plan")
       ]_vars
 
 EndedStaysEnded ==
@@ -629,10 +672,9 @@ StartedSeatsNeverLeave ==
 
 SeatCountsConserved ==
     [][ swarm.tag /= "empty" =>
-            /\ (swarm'.tag = "closed" \/ ~(Appended /\ Last(tape').e.kind = "plan")) =>
+            /\ (swarm'.tag = "closed" \/ ~AppendsKind("plan")) =>
                 Present' = Present
-            /\ CountIn("done")' + CountIn("failed")' + CountIn("cancelled")'
-                >= CountIn("done") + CountIn("failed") + CountIn("cancelled")
+            /\ EndedCount' >= EndedCount
       ]_vars
 
 OnlyTheTableMoves ==
@@ -669,7 +711,7 @@ StartedSeatsKeepTheirTerms ==
       ]_vars
 
 BudgetGate ==
-    [][ (Appended /\ Last(tape').e.kind = "spawn" /\ Accepted(swarm, Last(tape'))) => ~Broke(swarm) ]_vars
+    [][ (AppendsKind("spawn") /\ Accepted(swarm, Last(tape'))) => ~Broke(swarm) ]_vars
 
 BudgetOnlyByUser ==
     [][ swarm'.budget /= swarm.budget =>

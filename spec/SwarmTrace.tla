@@ -5,6 +5,8 @@ CONSTANT Trace
 
 VARIABLE pc
 
+NoSymmetry == {}
+
 TraceVars == <<vars, pc>>
 
 NoProcessChange == UNCHANGED <<running, starts, coordinatorClosed, disp>>
