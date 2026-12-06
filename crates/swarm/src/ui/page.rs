@@ -146,27 +146,9 @@ fn starved(swarm: &Swarm) -> Vec<&str> {
         .collect()
 }
 
-fn headline(app: &App, phase: Phase) -> String {
-    let swarm = app.swarm();
-    let waiting = starved(swarm).len();
-    if phase == Phase::Stalled && waiting > 0 {
-        return format!(
-            "Budget reached; {waiting} {} to start",
-            if waiting == 1 {
-                "seat waits"
-            } else {
-                "seats wait"
-            }
-        );
-    }
-    text::headline(swarm, phase)
-}
-
 fn lasted(ms: Ms) -> String {
-    if ms < MILLIS {
-        format!("{ms}ms")
-    } else if ms < MINUTE {
-        format!("{:.1}s", ms as f64 / MILLIS as f64)
+    if ms < MINUTE {
+        text::seconds(ms)
     } else {
         text::span(ms)
     }
@@ -461,7 +443,7 @@ fn head(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
                     Tone::Success => "success",
                     _ => "muted",
                 }),
-                muted(format!("  {}", headline(app, phase))),
+                muted(format!("  {}", text::headline(app.swarm(), phase))),
             ])
             .key("phase"),
         );
@@ -1363,7 +1345,7 @@ fn coordinator_row(app: &App, picked: bool, unfolded: bool) -> Node<Msg> {
     let closed = matches!(swarm, Swarm::Closed(_));
     let mut row = ui::agent(swarm_tape::COORDINATOR)
         .key(swarm_tape::COORDINATOR)
-        .task(headline(app, phase))
+        .task(text::headline(app.swarm(), phase))
         .status(status)
         .collapsible(true)
         .collapsed(!unfolded)

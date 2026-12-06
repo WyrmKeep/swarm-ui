@@ -11,8 +11,6 @@ const GIST_CHARS: usize = 120;
 const ELLIPSIS: &str = "…";
 const NOTHING: &str = "-";
 const MIN_FENCE: usize = 3;
-const MILLIS: Ms = 1000;
-const TENTHS: Ms = 10;
 const NO_SWARM: &str = "the tape holds no swarm yet";
 const NONE_REPORTED: &str = "none reported";
 
@@ -91,10 +89,6 @@ fn indented(text: &str) -> String {
     text.trim().lines().collect::<Vec<_>>().join("\n  ")
 }
 
-fn seconds(ms: Ms) -> String {
-    format!("{}.{}s", ms / MILLIS, ms % MILLIS / (MILLIS / TENTHS))
-}
-
 fn table(head: &[&str], rows: &[Vec<String>]) -> String {
     let mut out = format!("| {} |\n|{}\n", head.join(" | "), "---|".repeat(head.len()));
     for row in rows {
@@ -151,7 +145,7 @@ fn everything(swarm: &Swarm) -> Usage {
 
 fn check_cell(seat: SeatView<'_>) -> String {
     match seat.checked() {
-        Some(done) if done.passed() => format!("passed in {}", seconds(done.ms)),
+        Some(done) if done.passed() => format!("passed in {}", text::seconds(done.ms)),
         Some(done) => format!("failed (exit {})", done.exit),
         None if seat.check().is_empty() => NOTHING.to_owned(),
         None => "not passed".to_owned(),

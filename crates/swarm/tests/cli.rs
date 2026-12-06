@@ -520,7 +520,7 @@ fn a_spawn_past_the_budget_is_refused_until_the_user_raises_it() {
     assert_eq!(status["phase"], "stalled");
     let text = bench.ok(&["status"], "");
     assert!(
-        text.contains("The budget is spent: $0.02 of $0.01. 1 cast seat cannot start"),
+        text.contains("Budget reached: $0.02 of $0.01; 1 seat waits to start"),
         "{text}"
     );
 

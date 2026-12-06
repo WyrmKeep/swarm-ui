@@ -244,11 +244,15 @@ pub fn headline(swarm: &Swarm, phase: Phase) -> String {
             tally.live()
         ),
         Phase::Stalled if tally.cast > 0 && tally.live() == 0 && swarm.broke() => format!(
-            "The budget is spent: {} of {}. {} cast {} cannot start",
+            "Budget reached: {} of {}; {} {} to start",
             money(swarm.spent()),
             money(swarm.budget()),
             tally.cast,
-            seats(tally.cast)
+            if tally.cast == 1 {
+                "seat waits"
+            } else {
+                "seats wait"
+            }
         ),
         Phase::Stalled => "Nobody has written to the tape for a while".to_owned(),
         Phase::Error if tally.cast > 0 => {
