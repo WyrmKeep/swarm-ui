@@ -334,10 +334,12 @@ impl Swarm {
             return Phase::Planning;
         }
         if tally.planned > 0 {
-            let offered = open
-                .seats
-                .iter()
-                .all(|seat| seat.life != Life::Planned || seat.pick.is_some());
+            let offered = open.seats.iter().all(|seat| {
+                seat.life != Life::Planned
+                    || seat.pick.as_ref().is_some_and(|pick| {
+                        open.profiles.iter().any(|known| known.name == pick.profile)
+                    })
+            });
             return if offered {
                 Phase::Preflight
             } else {

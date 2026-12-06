@@ -20,3 +20,4 @@ libc = "0.2"
 
 [dev-dependencies]
 swarm-tape = { path = "../tape" }
+serde_json.workspace = true

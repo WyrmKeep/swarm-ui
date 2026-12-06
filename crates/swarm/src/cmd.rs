@@ -20,26 +20,32 @@ pub const HELP: &str = "swarm: one tape, folded.
   swarm path                              the tape this directory points at
 
 coordinator
-  swarm plan [--new] < plan.json          goal, threads and seats; opens a tape when none
+  swarm plan [--new] < plan.json          goal, threads and seats; --new opens a tape (at --tape when given)
   swarm profiles [--json]                 agent profiles found on this machine
   swarm offer < offer.json                a recommended profile per seat, with the reason
   swarm wait --for cast|settled|closed    block until the tape says so [--timeout SECONDS]
   swarm spawn SEAT PROFILE [MODEL]        claim a seat; exit 0 only if the tape accepted it
-  swarm post FROM TO [BODY]               a message on the board (body from stdin when absent)
+  swarm post FROM TO BODY | -             a message on the board; - reads the body from stdin
   swarm cancel SEAT [REASON]              stop a seat
   swarm close [OUTCOME]                   end the swarm
 
 a seat
-  swarm note SEAT TEXT                    what it is doing now
-  swarm done SEAT [SUMMARY]               its result
-  swarm fail SEAT [ERROR]                 its error
+  swarm note SEAT TEXT                    what it is doing now; written, never read back
+  swarm done SEAT [SUMMARY | -]           its result
+  swarm fail SEAT [ERROR | -]             its error
 
 the user
   swarm confirm --all | SEAT=PROFILE...   seal the cast
 
 every command takes --tape PATH; without it $SWARM_TAPE, then this directory's tape.
-exit: 0 accepted, 2 the tape rejected the line, 3 timed out.
+words after -- are never read as flags.
+exit: 0 the tape accepted the line, 1 the command could not run, 2 the tape rejected the
+line (or the swarm closed while waiting), 3 timed out. note always exits 0 once written.
 ";
+
+const WAIT_SECONDS: u64 = 600;
+const MILLIS: u64 = 1000;
+const WAITS: [&str; 3] = ["cast", "settled", "closed"];
 
 #[derive(Default)]
 pub struct Args {
@@ -53,9 +59,11 @@ impl Args {
         const VALUED: [&str; 5] = ["tape", "by", "for", "timeout", "stall"];
         let mut args = Self::default();
         let mut raw = raw.peekable();
+        let mut literal = false;
         while let Some(arg) = raw.next() {
             match arg.strip_prefix("--") {
-                Some(flag) if !flag.is_empty() => {
+                Some("") if !literal => literal = true,
+                Some(flag) if !literal => {
                     let value = if VALUED.contains(&flag) {
                         raw.next().unwrap_or_default()
                     } else {
@@ -81,7 +89,7 @@ impl Args {
     pub fn stall(&self) -> u64 {
         self.flag("stall")
             .and_then(|secs| secs.parse::<u64>().ok())
-            .map_or(text::STALL_AFTER, |secs| secs * 1000)
+            .map_or(text::STALL_AFTER, |secs| secs * MILLIS)
     }
 }
 
@@ -107,8 +115,8 @@ fn stdin() -> Result<String, String> {
 fn words(args: &Args, from: usize) -> Result<String, String> {
     match args.rest.get(from..) {
         Some([dash]) if dash == "-" => stdin(),
-        Some(words) if !words.is_empty() => Ok(words.join(" ")),
-        _ => stdin(),
+        Some(words) => Ok(words.join(" ")),
+        None => Ok(String::new()),
     }
 }
 
@@ -148,7 +156,7 @@ fn plan(args: &Args) -> Outcome {
     let plan: Plan = serde_json::from_str(&stdin()?).map_err(|error| format!("plan: {error}"))?;
     plan.check().map_err(fault)?;
     if args.has("new") || store::resolve(args.flag("tape")).is_none() {
-        let tape = store::create(&plan.goal.title).map_err(fault)?;
+        let tape = store::create(&plan.goal.title, args.flag("tape")).map_err(fault)?;
         let line = Line {
             t: store::now(),
             by: Actor::Coordinator,
@@ -202,6 +210,7 @@ fn confirm(args: &Args) -> Outcome {
             .iter()
             .filter(|seat| !seat.life.started())
             .filter_map(|seat| Some((seat.name.clone(), seat.pick.as_ref()?.profile.clone())))
+            .filter(|(_, profile)| open.profiles.iter().any(|known| &known.name == profile))
             .collect()
     } else {
         args.rest
@@ -225,32 +234,35 @@ fn cast_lines(swarm: &Swarm) -> String {
 
 fn wait(args: &Args) -> Outcome {
     let tape = tape(args)?;
-    let goal = args.flag("for").unwrap_or("cast");
+    let goal = args.flag("for").unwrap_or(WAITS[0]);
+    if !WAITS.contains(&goal) {
+        return Err(format!("wait --for takes {}", WAITS.join(", ")));
+    }
     let reached = |swarm: &Swarm| {
         let tally = swarm.tally();
-        match goal {
-            "cast" => tally.seats > 0 && tally.planned == 0,
-            "settled" => tally.seats > 0 && tally.ended() == tally.seats,
-            "closed" => matches!(swarm, Swarm::Closed(_)),
-            _ => true,
+        match (goal, swarm) {
+            ("closed", Swarm::Closed(_)) => true,
+            ("cast", Swarm::Open(_)) => tally.seats > 0 && tally.planned == 0,
+            ("settled", Swarm::Open(_)) => tally.seats > 0 && tally.ended() == tally.seats,
+            _ => false,
         }
     };
     let secs = args
         .flag("timeout")
         .and_then(|secs| secs.parse::<u64>().ok())
-        .unwrap_or(600);
+        .unwrap_or(WAIT_SECONDS);
     let until = Instant::now() + Duration::from_secs(secs);
     let mut follow = Follow::open(&tape).map_err(fault)?;
     let mut reel = Reel::default();
     loop {
         follow.read(&mut reel).map_err(fault)?;
-        if reached(reel.live()) || matches!(reel.live(), Swarm::Closed(_)) {
+        if reached(reel.live()) {
             print!("{}", cast_lines(reel.live()));
-            return Ok(if reached(reel.live()) {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::from(REJECTED)
-            });
+            return Ok(ExitCode::SUCCESS);
+        }
+        if matches!(reel.live(), Swarm::Closed(_)) {
+            eprintln!("the swarm closed before {goal}");
+            return Ok(ExitCode::from(REJECTED));
         }
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -264,6 +276,7 @@ fn wait(args: &Args) -> Outcome {
 fn snapshot(swarm: &Swarm, now: u64, limit: u64) -> Value {
     let tally = swarm.tally();
     json!({
+        "open": matches!(swarm, Swarm::Open(_)),
         "phase": text::phase_word(swarm.phase(now, limit)),
         "goal": swarm.goal(),
         "posts": swarm.posts(),

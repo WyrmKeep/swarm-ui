@@ -8,6 +8,7 @@ pub type Ms = u64;
 pub const USER: &str = "user";
 pub const COORDINATOR: &str = "coordinator";
 pub const NAME_LIMIT: usize = 32;
+const TYPICAL_LINE: usize = 160;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
@@ -83,7 +84,7 @@ impl Line {
     }
 
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(160);
+        let mut out = Vec::with_capacity(TYPICAL_LINE);
         self.write(&mut out);
         out
     }

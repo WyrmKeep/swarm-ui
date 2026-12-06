@@ -4,17 +4,23 @@ use swarm_tape::{Ms, Phase, Stage, Swarm, ThreadState};
 
 pub const STALL_AFTER: Ms = 300_000;
 
+const MILLIS: Ms = 1000;
+const MINUTE: Ms = 60;
+const HOUR: Ms = 60 * MINUTE;
+
 pub fn span(ms: Ms) -> String {
-    let secs = ms / 1000;
-    match secs {
-        0..60 => format!("{secs}s"),
-        60..3600 => format!("{}m {:02}s", secs / 60, secs % 60),
-        _ => format!("{}h {:02}m", secs / 3600, secs % 3600 / 60),
+    let secs = ms / MILLIS;
+    if secs < MINUTE {
+        format!("{secs}s")
+    } else if secs < HOUR {
+        format!("{}m {:02}s", secs / MINUTE, secs % MINUTE)
+    } else {
+        format!("{}h {:02}m", secs / HOUR, secs % HOUR / MINUTE)
     }
 }
 
 pub fn clock(ms: Ms) -> String {
-    let secs = libc::time_t::try_from(ms / 1000).unwrap_or(0);
+    let secs = libc::time_t::try_from(ms / MILLIS).unwrap_or(0);
     let mut parts: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&raw const secs, &raw mut parts) };
     format!("{:02}:{:02}", parts.tm_hour, parts.tm_min)
@@ -61,9 +67,13 @@ pub fn headline(swarm: &Swarm, phase: Phase) -> String {
         Phase::Empty => "No swarm on this tape yet".to_owned(),
         Phase::Planning => "The coordinator is planning the work".to_owned(),
         Phase::Preflight => format!(
-            "{} {} wait for you to confirm a model",
+            "{} {} for you to confirm a model",
             tally.planned,
-            seats(tally.planned)
+            if tally.planned == 1 {
+                "seat waits"
+            } else {
+                "seats wait"
+            }
         ),
         Phase::Spawning => format!(
             "Starting {} {}",
