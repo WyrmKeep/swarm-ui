@@ -1,0 +1,8 @@
+{
+  "title": "Fix six reported bugs in a small shop library",
+  "kind": "broad",
+  "language": "python",
+  "check": "python3 -m unittest discover -s hidden_tests",
+  "swarm_should_help": true,
+  "why": "Six unrelated bugs in six modules; each can be found and fixed by a seat on its own."
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Six small text utilities in one package",
+  "kind": "broad",
+  "language": "python",
+  "check": "python3 -m unittest discover -s hidden_tests",
+  "swarm_should_help": true,
+  "why": "Six modules that share nothing; each seat can own one and none waits for another."
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Move an invoice tool from floating-point dollars to exact cents, tax, coupons and JSON output",
+  "kind": "serial",
+  "language": "node",
+  "check": "node --test hidden_tests/*.test.js",
+  "swarm_should_help": false,
+  "why": "Money, per-line tax, discounts and shipping all change the same few functions and each rule reads the result of the one before it, so seats would collide in the same code."
+}

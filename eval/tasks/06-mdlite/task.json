@@ -1,0 +1,8 @@
+{
+  "title": "A small Markdown renderer: blocks, inline text, tables",
+  "kind": "coupled",
+  "language": "node",
+  "check": "node --test hidden_tests/*.test.js",
+  "swarm_should_help": true,
+  "why": "Block parsing, inline parsing and tables can be written side by side, but only after the call between them (inline text in, HTML out) is agreed."
+}

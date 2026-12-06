@@ -1,0 +1,8 @@
+{
+  "title": "Find and fix the bugs behind a failing bundler, one after another",
+  "kind": "serial",
+  "language": "node",
+  "check": "node --test hidden_tests/*.test.js",
+  "swarm_should_help": false,
+  "why": "Each bug only shows once the one before it is fixed (the build fails, then the bundle crashes, then a data file breaks the build, then the output is wrong), and all of them sit in one small pipeline."
+}
