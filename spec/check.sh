@@ -44,10 +44,32 @@ run() {
     fi
 }
 
+trace() {
+    name=$1
+    expected_exit=$2
+    marker=$3
+    role=$4
+    started=$SECONDS
+    output=$(bash "$here/trace.sh" "$here/traces/$name.tape.jsonl" "$here/traces/$name.ops.jsonl")
+    code=$?
+    seconds=$((SECONDS - started))
+    steps=$(printf '%s\n' "$output" | sed -n -e 's/^ok  *\([0-9]*\) steps.*/\1/p' -e 's/^FAIL  step [0-9]* of \([0-9]*\):.*/\1/p')
+    if [ "$code" -eq "$expected_exit" ] && printf '%s\n' "$output" | grep -q -E -e "$marker"; then
+        printf 'ok    %-20s %-34s exit %-3s %9s steps  %4ss\n' "trace $name" "$role" "$code" "${steps:-0}" "$seconds"
+    else
+        printf 'FAIL  %-20s %-34s exit %-3s (wanted %s with: %s)\n' "trace $name" "$role" "$code" "$expected_exit" "$marker"
+        printf '%s\n' "$output"
+        failures=$((failures + 1))
+    fi
+}
+
 pass="No error has been found"
 
 run Swarm Swarm 0 "$pass" "safety, adversary on"
 run SwarmThreads Swarm 0 "$pass" "safety, two threads"
+run SwarmOrder Swarm 0 "$pass" "safety, after and owns"
+run SwarmProof Swarm 0 "$pass" "safety, checks and decisions"
+run SwarmBudget Swarm 0 "$pass" "safety, usage and budget"
 run SwarmLive Swarm 0 "$pass" "liveness, reaper fairness"
 run SwarmLiveClose Swarm 0 "$pass" "liveness, fair coordinator close"
 run SwarmQuiet Swarm 0 "$pass" "no deadlock, adversary off"
@@ -57,6 +79,8 @@ run SwarmStrict Swarm 11 "Deadlock reached" "control: no final state"
 run SwarmReapCancelled Swarm 13 "Temporal propert(ies were|y EndedSeatProcessStops was) violated" "control: reaper skips done, fail"
 run SwarmNaive SwarmNaive 12 "Invariant AtMostOneProcessPerSeat is violated" "naive dispatcher, two of them"
 run SwarmNaiveStale SwarmNaive 12 "Invariant ProcessBackedBySpawn is violated" "naive dispatcher, stale check"
+trace honest 0 "^ok" "trace validation, a run that fits"
+trace control 1 "no action of the model matches this step" "control: start without a claim"
 
 reduced=$(distinct_of "$work/SwarmReduced.out")
 full=$(distinct_of "$work/SwarmFull.out")

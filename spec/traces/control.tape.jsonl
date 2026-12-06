@@ -1,0 +1,5 @@
+{"t":1765000000000,"by":"coordinator","e":{"plan":{"goal":{"title":"Write the lexer"},"threads":[{"id":"core","title":"Core"}],"seats":[{"name":"lexer","thread":"core","task":"Write the lexer","needs":["edit"],"owns":["src/lexer.rs"]}]}}}
+{"t":1765000001000,"by":"coordinator","e":{"offer":{"profiles":[{"name":"coder","tools":["edit"]}],"picks":{"lexer":{"profile":"coder"}}}}}
+{"t":1765000002000,"by":"user","e":{"confirm":{"cast":{"lexer":"coder"}}}}
+{"t":1765000003000,"by":"coordinator","e":{"spawn":{"seat":"lexer","profile":"coder"}}}
+{"t":1765000003005,"by":"coordinator","e":{"spawn":{"seat":"lexer","profile":"coder"}}}
