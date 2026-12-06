@@ -88,7 +88,7 @@ omp runs with `-p --mode json`, `--auto-approve`, `--wait-async`, `--max-time`, 
 
 ### Swarm mode
 
-The runner opens the tape as `/swarm` does (`swarm plan --new --goal TITLE` in the scratch directory), then starts omp with the skill `swarm` and the prompt `/swarm` sends: `Run a swarm for this task. Read skill://swarm first and follow it: plan, offer, wait for my confirmation in the panel, then start the seats.`, a blank line, and `Task: ` plus `prompt.md`.
+The runner opens the tape as `/swarm` does (`swarm plan --new --goal TITLE` in the scratch directory), then starts omp with the skill `swarm` and the prompt `/swarm` sends: `Run this task as a swarm if it is worth one. Read skill://swarm first and follow it from its step 0. If the task is not worth a swarm, say why, close the tape and do the work yourself. If it is: plan, offer, wait for my confirmation in the panel, then start the seats.`, a blank line, and `Task: ` plus `prompt.md`. A coordinator that declines never reaches pre-flight; the record shows it as `preflight_seen: false`, and the hidden tests still decide the result.
 
 While omp runs, the runner plays the user. Every two seconds it reads `swarm status --json`. When the phase is `pre-flight` it runs `swarm confirm --all`, with `--budget` when `--max-cost` was given, and counts one intervention if the command succeeds. It accepts the cast as offered. It never raises a spent budget. `swarm confirm` refuses inside an agent's shell, so the runner removes `AGENT`, `AI_AGENT`, `CLAUDECODE`, `OMPCODE` and the like from that command's environment.
 
@@ -104,9 +104,16 @@ The runner survives omp running out of time or money, a swarm that never reaches
 
 ## What it costs
 
-Not measured for the full set. One run was measured: `11-wordfreq` in `single` mode with `opencode-go/deepseek-v4.1-flash` took 36 seconds and cost $0.0044. One judge call on a short made-up record cost $0.0041.
+One full pass is 24 runs. The ceiling is `--max-cost` per omp process: at the default of $2.00 that is at most about $48. A swarm pays for the coordinator and for every seat, and costs more than the single run on any task it cannot split.
 
-Strong models and the larger tasks will cost far more. A swarm pays for the coordinator and for every seat, and costs more than the single run on any task it cannot split. The ceiling is `--max-cost` per omp process: at the default of $2.00, a full pass of 24 runs is at most about $48 for the main processes. Whether omp's own cap also counts what the seats spend has not been checked. The record keeps `spent_usd` from the tape beside omp's `cost_usd` so the two can be compared.
+What was measured so far, one run per cell, all on 2026-12-06. Read it as a check that the runner works, not as a result:
+
+| Task | Kind | Model | Single | Swarm |
+| --- | --- | --- | --- | --- |
+| `11-wordfreq` | tiny | `opencode-go/deepseek-v4.1-flash` for everything | pass, 24 s, $0.003 | pass, 5 min 20 s, $0.038, 3 seats |
+| `03-nodelibs` | broad | the same | pass, 11 min 02 s, $0.057 | pass, 12 min 01 s, $0.143, 4 of 5 seats done when the 12 minute limit stopped it |
+
+In both, the swarm cost more and was not faster. The tiny task should not have been a swarm at all: the prompt at the time told the coordinator to plan before it had decided, and it was reworded afterwards to the one above. The tape's `spent_usd` and omp's `cost_usd` agreed within 3% in both swarm runs ($0.036 against $0.038, $0.141 against $0.143). One judge call on a short made-up record cost $0.004.
 
 ## How the tasks were verified
 
@@ -132,4 +139,4 @@ What is not verified: that a strong agent needs 3 to 15 minutes on each task. Th
 - The simulated user accepts the offered cast without changing it. A real user may choose models differently.
 - Twelve tasks, all small and synthetic, with one hidden test suite each. Pass says the tests passed, not that the code is good. The tasks do not measure large codebases.
 - The failure labels come from one model reading a record, with evidence checked only for being quoted. They are hypotheses to read, not data. The paper's kappa of 0.88 is for human annotators, not for this judge.
-- The plugin installed on the machine that built this directory is older than the one this runner expects. `swarm report`, `spent` and `budget` were not present there, so swarm mode was exercised only against a fake omp, not against a real swarm run.
+- The seats run on `--model`, the same model as the coordinator, so that the comparison is the swarm against one agent and nothing else. A real swarm casts cheaper models on the seats; this eval does not measure that.

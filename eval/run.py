@@ -38,8 +38,9 @@ HELPER_HOME = "helper-home"
 BUNDLED_AGENTS = ("task", "sonic", "scout", "reviewer", "security-reviewer")
 SINGLE_TOOLS = "read,bash,edit,write,grep,glob,todo,ast_edit"
 SWARM_PROMPT = (
-    "Run a swarm for this task. Read skill://swarm first and follow it: plan, offer, "
-    "wait for my confirmation in the panel, then start the seats."
+    "Run this task as a swarm if it is worth one. Read skill://swarm first and follow it from "
+    "its step 0. If the task is not worth a swarm, say why, close the tape and do the work "
+    "yourself. If it is: plan, offer, wait for my confirmation in the panel, then start the seats."
 )
 GIT_IDENTITY = ("-c", "user.name=eval", "-c", "user.email=eval@example.invalid", "-c", "commit.gpgsign=false")
 OMP_FLAGS = (

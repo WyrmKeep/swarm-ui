@@ -566,7 +566,7 @@ export default function swarm(pi: ExtensionAPI) {
 			if (!(await ask(goal, ctx))) return;
 			await panel(ctx, false);
 			pi.sendUserMessage(
-				`Run a swarm for this task. Read skill://swarm first and follow it: plan, offer, wait for my confirmation in the panel, then start the seats.\n\nTask: ${goal}`,
+				`Run this task as a swarm if it is worth one. Read skill://swarm first and follow it from its step 0. If the task is not worth a swarm, say why, close the tape and do the work yourself. If it is: plan, offer, wait for my confirmation in the panel, then start the seats.\n\nTask: ${goal}`,
 			);
 		},
 	});
