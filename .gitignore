@@ -1,0 +1,9 @@
+/target
+/proofs/.lake
+/spec/states
+/spec/*.out
+/spec/*_TTrace_*
+node_modules
+*.blend1
+/robot/robot.blend
+/robot/review_sheet*.png
