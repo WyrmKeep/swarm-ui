@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use swarm_tape::{Event, Line, Swarm};
+use swarm_tape::{Actor, Checked, Event, Line, Swarm, Usage};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -52,13 +52,42 @@ fn lines_written_by_the_omp_extension_parse() {
         .lines()
         .map(|row| Line::parse(row.as_bytes()).unwrap_or_else(|| panic!("unparsable {row}")))
         .collect();
-    assert_eq!(lines.len(), 6);
+    assert_eq!(lines.len(), 10);
     assert!(text.lines().all(|row| row.starts_with("{\"t\":")));
     assert!(
         lines
             .iter()
             .any(|line| matches!(&line.e, Event::Note { tool: Some(tool), .. } if tool == "edit"))
     );
+    let lexer = Usage {
+        input: 1200,
+        output: 300,
+        cache_read: 800,
+        cache_write: 150,
+        micros: 4100,
+    };
+    assert!(lines.iter().any(|line| {
+        matches!(&line.e, Event::Note { tool: Some(tool), usage: Some(usage), .. }
+            if tool == "bash" && *usage == lexer)
+    }));
+    assert!(lines.iter().any(|line| {
+        matches!(&line.e, Event::Done { check: None, usage: Some(usage), .. } if *usage == lexer)
+    }));
+    assert!(lines.iter().any(|line| {
+        matches!(&line.e, Event::Done { check: Some(check), usage: Some(usage), .. }
+            if *check == Checked { exit: 0, ms: 812 } && usage.micros == 17_250)
+    }));
+    assert!(lines.iter().any(|line| {
+        matches!(&line.e, Event::Fail { usage: Some(usage), .. } if usage.micros == 600)
+    }));
+    assert!(lines.iter().any(|line| {
+        matches!(&line.e, Event::Decide { key, text }
+            if line.by == Actor::Coordinator && key == "token-span" && !text.is_empty())
+    }));
+    assert!(lines.iter().any(|line| {
+        matches!(&line.e, Event::Note { usage: Some(usage), .. }
+            if line.by == Actor::Coordinator && usage.micros == 52_000)
+    }));
     for line in &lines {
         assert_eq!(
             line.to_bytes(),
