@@ -1,0 +1,5 @@
+exclude_globs = ["crates/tape/src/chaos.rs"]
+exclude_re = ["fmt::Display"]
+test_workspace = false
+test_package = ["swarm-tape"]
+additional_cargo_test_args = ["--test", "fold", "--test", "mutants"]

@@ -1,0 +1,30 @@
+[package]
+name = "swarm-ui-fuzz"
+version = "0.1.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+swarm-tape = { path = "../crates/tape" }
+
+[[bin]]
+name = "reel"
+path = "fuzz_targets/reel.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "line"
+path = "fuzz_targets/line.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fold"
+path = "fuzz_targets/fold.rs"
+test = false
+doc = false
