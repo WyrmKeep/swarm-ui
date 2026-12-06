@@ -32,6 +32,8 @@ const OWNER_ONLY_FILE: u32 = 0o600;
 const DRAIN: usize = 4096;
 const POINTERS: &str = "by-dir";
 const TAPES: &str = "tapes";
+const BROKER: &str = "SWARM_BROKER";
+const BROKER_PATIENCE: Duration = Duration::from_secs(5);
 
 fn key(dir: &Path) -> String {
     let hash = dir
@@ -149,7 +151,46 @@ pub fn create(title: &str, at: Option<&str>) -> io::Result<PathBuf> {
     Ok(tape)
 }
 
+#[derive(serde::Serialize)]
+struct Ask<'a> {
+    tape: &'a Path,
+    line: &'a Line,
+}
+
+#[derive(serde::Deserialize)]
+struct Answer {
+    ok: bool,
+    #[serde(default)]
+    end: u64,
+    #[serde(default)]
+    error: String,
+}
+
+fn relay(broker: &Path, tape: &Path, line: &Line) -> io::Result<u64> {
+    use std::os::unix::net::UnixStream;
+    let tape = fs::canonicalize(tape)?;
+    let mut ask = serde_json::to_vec(&Ask { tape: &tape, line })?;
+    ask.push(b'\n');
+    let mut stream = UnixStream::connect(broker)?;
+    stream.set_read_timeout(Some(BROKER_PATIENCE))?;
+    stream.write_all(&ask)?;
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply)?;
+    let answer: Answer = serde_json::from_str(reply.trim())?;
+    if answer.ok {
+        Ok(answer.end)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            answer.error,
+        ))
+    }
+}
+
 pub fn append(tape: &Path, line: &Line) -> io::Result<u64> {
+    if let Some(broker) = std::env::var_os(BROKER).filter(|value| !value.is_empty()) {
+        return relay(Path::new(&broker), tape, line);
+    }
     let bytes = line.to_bytes();
     let mut file = OpenOptions::new().append(true).open(tape)?;
     if file.write(&bytes)? != bytes.len() {

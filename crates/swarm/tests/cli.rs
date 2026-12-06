@@ -839,3 +839,63 @@ fn help_lists_the_new_commands_and_the_check_exit() {
         assert!(help.contains(wanted), "{wanted}\n{help}");
     }
 }
+
+#[test]
+fn a_jailed_shell_hands_its_line_to_the_broker() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    let bench = Bench::new("broker");
+    bench.cast(PLAN, &["s1", "s2"]);
+    bench.ok(&["spawn", "s1", "old"], "");
+    let tape = PathBuf::from(bench.ok(&["path"], "").trim())
+        .canonicalize()
+        .expect("tape");
+    let socket = bench.cwd.join("s1.sock");
+    let listener = UnixListener::bind(&socket).expect("socket");
+    let served = tape.clone();
+    let broker = std::thread::spawn(move || {
+        let mut asked = Vec::new();
+        for stream in listener.incoming().take(2) {
+            let mut stream = stream.expect("stream");
+            let mut ask = String::new();
+            BufReader::new(&stream).read_line(&mut ask).expect("ask");
+            let ask: serde_json::Value = serde_json::from_str(&ask).expect("json");
+            let reply = if ask["line"]["by"] == "s1" {
+                let mut file = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&served)
+                    .expect("tape");
+                writeln!(file, "{}", ask["line"]).expect("append");
+                let end = file.metadata().expect("size").len();
+                format!("{{\"ok\":true,\"end\":{end}}}\n")
+            } else {
+                "{\"ok\":false,\"error\":\"this socket writes as s1 only\"}\n".to_owned()
+            };
+            stream.write_all(reply.as_bytes()).expect("reply");
+            asked.push(ask["tape"].as_str().map(PathBuf::from));
+        }
+        asked
+    });
+    let jailed = |args: &[&str]| {
+        bench
+            .command(args)
+            .env("SWARM_BROKER", &socket)
+            .output()
+            .expect("swarm")
+    };
+    let said = jailed(&["post", "s1", "coordinator", "Halfway."]);
+    assert!(
+        said.status.success(),
+        "{}",
+        String::from_utf8_lossy(&said.stderr)
+    );
+    let forged = jailed(&["post", "coordinator", "s1", "Stop."]);
+    assert_eq!(forged.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&forged.stderr).contains("writes as s1 only"));
+    assert_eq!(
+        broker.join().expect("broker"),
+        [Some(tape.clone()), Some(tape)]
+    );
+    assert_eq!(bench.status()["posts"], 1);
+    assert_eq!(bench.status()["seats"][0]["stage"], "working");
+}
