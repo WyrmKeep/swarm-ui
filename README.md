@@ -32,10 +32,11 @@ Then, in omp:
 /swarm give the parser readable error messages
 ```
 
-1. The coordinator splits the work into seats and offers a model for each one, quoting the line of the agent profile that made it choose.
+1. The panel opens with your task on it while the coordinator plans. It splits the work into seats and offers a model for each one, quoting the line of the agent profile that made it choose.
 2. Nothing starts yet. The panel shows the cast. Change what you like with `m`, then press Enter.
 3. Each seat starts on the model you confirmed. If the coordinator tries another one, omp refuses the spawn.
 4. Briefs, progress and results land on the board as they happen. `x` cancels a seat, `Shift+C` closes the swarm.
+5. A seat runs once. If the coordinator wants more from a finished seat it plans a new one, and you confirm that too.
 
 ![Pre-flight: five seats, a recommended profile for each, and one button](docs/preflight.png)
 
@@ -83,10 +84,10 @@ swarm close "Readable errors, 14 fixtures"
 - **The rules are proved.** `proofs/` models the fold in Lean 4 and proves, for every possible tape, that a finished seat never changes, that no seat runs on a model the user did not confirm, and that a closed swarm holds no running seat. The Rust fold replays 16,000 lines generated from that model and must agree on each one.
 - **The races are checked.** `spec/` is a TLA+ model of the tape with writers that append anything at any time. TLC finds no way to start two workers for one seat. The same model with a dispatcher that checks first and acts later breaks within eight states, which is why a spawn is a claim written to the tape and read back.
 - **One test tries to break it.** 64 writers at full speed, torn lines, forged authors, readers killed and restarted. Every reader must end on the same state, line for line.
-- **It is fast, and the numbers are in [BENCH.md](BENCH.md)**, shortfalls included. A key press reaches a frame in 78 µs. The panel draws no frames at rest.
-- **It ran for real.** A headless omp session started a seat on a confirmed profile: the claim, the brief, two progress notes, the answer and `done` reached the tape with no help from the model. A spawn on a different profile, a spawn of an unplanned seat and the model's own `swarm confirm` were each refused.
+- **It is fast, and the numbers are in [BENCH.md](BENCH.md)**, shortfalls included. A key press reaches a frame in 82 µs. The panel draws no frames at rest.
+- **It ran for real.** One Opus coordinator directed 18 DeepSeek seats through the panel to build a small flashcards site: 26 minutes, 84 passing tests, two casts confirmed with Enter. Every claim, brief, progress note and result is on the tape. That run found eight things to fix; a second run checked the fixes.
 
-One limit to know: the tape trusts whoever writes `by: user`. In omp the extension blocks the model from confirming the cast or touching the tape file, by matching its commands. That stops an honest model. It is not a sandbox.
+One limit to know: the tape trusts whoever writes `by: user`. `swarm confirm` refuses to run in an agent's shell, and in omp the extension also stops the model from confirming the cast, steering a finished seat or touching the tape file. That stops an honest model. It is not a sandbox.
 
 [PLAN.md](PLAN.md) has the design. [CONTRIBUTING.md](CONTRIBUTING.md) says how a change lands.
 

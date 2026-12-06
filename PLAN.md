@@ -166,7 +166,9 @@ Craft rules, all from Tern's design guide: sans surface, one page not a pile of 
 
 Perceived latency:
 
+- `/swarm` opens the tape with the task as its goal before the coordinator has read a word, so the panel shows the ask and the planning state at once. The coordinator's first plan fills that same tape.
 - A confirm or cancel shows at once, before its line is read back from the tape; the fold then agrees or corrects it.
+- A cast that waits for the user shows in replay too, with one key back to live, and the pane's status follows the live swarm, never the playhead.
 - The result is animated, never the wait: a state change eases in under 250 ms, exits ease out, and a new state interrupts the old one.
 - Keyboard first: Tab switches lenses, j/k moves, Space plays, ←/→ steps, Home/End jumps, L returns to live.
 - `reduce_motion` from the terminal turns every loop off.
