@@ -102,6 +102,14 @@ test("a result's gist skips the labels a report opens with", () => {
 	expect(gist("")).toBe("");
 });
 
+test("a result's gist skips a sign-off that says nothing", () => {
+	const report = "Done. Assignment complete.\n\n**Files written:**\n- `src/stats.js`: exports `wordCount(text)`\n";
+	expect(gist(report)).toBe("`src/stats.js`: exports `wordCount(text)`");
+	expect(gist("Assignment complete.")).toBe("Assignment complete.");
+	expect(gist("All done!\nThe parser names the token and the line.")).toBe("The parser names the token and the line.");
+	expect(gist("Done with the lexer; 41 tests pass.")).toBe("Done with the lexer; 41 tests pass.");
+});
+
 test("long bodies are cut, and say so", () => {
 	const cut = clip("x".repeat(POST_LIMIT + 1));
 	expect(cut.length).toBeLessThan(POST_LIMIT + 64);

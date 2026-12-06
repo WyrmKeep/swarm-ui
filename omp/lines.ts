@@ -45,6 +45,8 @@ export const clip = (text: string, limit = POST_LIMIT): string =>
 
 const LABEL = /^(?:#{1,6}\s.*|\*\*[^*]+\*\*:?|.*:)$/;
 const BULLET = /^(?:[-*+]|\d+[.)])\s+/;
+const SIGN_OFF =
+	/^(?:(?:all|assignment|task|work|implementation|everything)?\s*(?:is\s+)?(?:done|complete|completed|finished)[.!]*\s*)+$/i;
 
 const said = (text: string): string[] =>
 	text
@@ -55,8 +57,8 @@ const said = (text: string): string[] =>
 export const headline = (text: string): string => said(text)[0] ?? "";
 
 export const gist = (text: string): string => {
-	const rows = said(text);
-	return (rows.find(row => !LABEL.test(row)) ?? rows[0] ?? "").replace(BULLET, "");
+	const rows = said(text).filter(row => !LABEL.test(row));
+	return (rows.find(row => !SIGN_OFF.test(row)) ?? rows[0] ?? said(text)[0] ?? "").replace(BULLET, "");
 };
 
 export const note = (seat: string, text: string, tool = "", usage?: Usage, t?: number): Line =>
