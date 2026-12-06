@@ -35,7 +35,7 @@ run() {
     code=$?
     states=$(distinct_of "$work/$name.out")
     seconds=$((SECONDS - started))
-    if [ "$code" -eq "$expected_exit" ] && grep -q -e "$marker" "$work/$name.out"; then
+    if [ "$code" -eq "$expected_exit" ] && grep -q -E -e "$marker" "$work/$name.out"; then
         printf 'ok    %-20s %-34s exit %-3s %9s states %4ss\n' "$name" "$role" "$code" "${states:-0}" "$seconds"
     else
         printf 'FAIL  %-20s %-34s exit %-3s (wanted %s with: %s) see %s\n' \
@@ -54,7 +54,7 @@ run SwarmQuiet Swarm 0 "$pass" "no deadlock, adversary off"
 run SwarmReduced Swarm 0 "$pass" "adversary, accepted lines only"
 run SwarmFull Swarm 0 "$pass" "adversary, every line"
 run SwarmStrict Swarm 11 "Deadlock reached" "control: no final state"
-run SwarmReapCancelled Swarm 13 "Temporal properties were violated" "control: reaper skips done, fail"
+run SwarmReapCancelled Swarm 13 "Temporal propert(ies were|y EndedSeatProcessStops was) violated" "control: reaper skips done, fail"
 run SwarmNaive SwarmNaive 12 "Invariant AtMostOneProcessPerSeat is violated" "naive dispatcher, two of them"
 run SwarmNaiveStale SwarmNaive 12 "Invariant ProcessBackedBySpawn is violated" "naive dispatcher, stale check"
 

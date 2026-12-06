@@ -11,7 +11,8 @@ The reference is `crates/tape/src/fold.rs`. This page states the same rules in w
 - `t`: the writer's clock in milliseconds. Used for display and stall detection, never for order.
 - `by`: `user`, `coordinator`, or a seat's name.
 - `e`: one event, an object with exactly one key.
-- A line's position in the file is its order. Writers append with one `write` on a descriptor opened with `O_APPEND`. Lines start with `{"t":`; a reader that meets a line it cannot parse retries from the last `{"t":` inside it, so a torn fragment costs only itself.
+- In `cast` and `picks`, a seat named twice takes its last entry.
+- A line's position in the file is its order. Writers append with one `write` on a descriptor opened with `O_APPEND`. Lines start with `{"t":`; a reader that meets a line it cannot parse tries again from each later `{"t":` inside it and keeps the first that parses, so a torn fragment costs only itself. A writer whose `write` returns short reports an error; it does not write the rest.
 
 ## State
 

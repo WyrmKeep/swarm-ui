@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: rustup show active-toolchain
+      - run: rustup toolchain install
       - run: SWARM_CHECK=code ./check.sh
   proofs:
     runs-on: ubuntu-latest

@@ -7,7 +7,7 @@ description: Run a swarm on one tape. Split a task into seats, have the user con
 
 You are the coordinator. The user talks to you; the seats do the work. Every fact about the swarm is one line on a tape, written with the `swarm` command, and the panel (`swarm ui`) shows whatever the tape says. `swarm help` lists every command.
 
-A command exits 0 when the tape accepted its line and 2 when it did not, with the reason on stderr. A rejected line changed nothing: read the reason, fix the cause, and do not repeat the same line.
+A command exits 0 when the tape accepted its line and 2 when it did not, with the reason on stderr. A rejected line changed nothing: read the reason, fix the cause, and do not repeat the same line. The one exception is `swarm note`: it only writes, so it always exits 0.
 
 ## 1. Plan
 
@@ -56,7 +56,7 @@ Tell the user the cast is waiting in the Swarm panel, then:
 swarm wait --for cast --timeout 900
 ```
 
-It returns when every seat has a profile the user confirmed and prints `seat<TAB>profile` per line. The user may have changed your picks; use what is printed. **Never run `swarm confirm`.** Only the user does. A timeout (exit 3) means they have not answered: say so and wait again.
+It returns when every seat has a profile the user confirmed and prints `seat<TAB>profile` per line. The user may have changed your picks; use what is printed. **Never run `swarm confirm`.** Only the user does. A timeout (exit 3) means they have not answered: say so and wait again. Exit 2 means the user closed the swarm instead: stop.
 
 ## 4. Start the seats
 
@@ -74,7 +74,7 @@ Then tell that worker its seat name and these three commands:
 
 ```sh
 swarm note messages "Replacing the four unwrap() panics"
-swarm post messages coordinator "Message 11 now ends with a hint line."
+swarm post messages coordinator "Message 11 now ends with a hint line."   # or: … coordinator - < file
 swarm done messages "14 messages rewritten"     # or: swarm fail messages "what broke"
 ```
 
