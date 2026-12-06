@@ -14,6 +14,7 @@ pub const SPEEDS: [u32; 3] = [1, 2, 4];
 pub const WINDOW: usize = 100;
 pub const BLOCK: usize = 25;
 pub const LANE: usize = 24;
+pub const POLL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lens {
@@ -117,6 +118,7 @@ pub struct App {
     pub limit: Ms,
     pub still: bool,
     pub wall: Ms,
+    pub roaming: bool,
     index: Vec<Beat>,
     indexed: usize,
     scanned: usize,
@@ -144,6 +146,7 @@ impl App {
             limit,
             still,
             wall: store::now(),
+            roaming: false,
             index: Vec::new(),
             indexed: 0,
             scanned: 0,
@@ -445,7 +448,7 @@ impl App {
             .then(|| self.swarm().next_change(self.wall, self.limit))
             .flatten()
             .map(|due| Duration::from_millis(due.saturating_sub(self.wall)));
-        let poll = matches!(self.source, Source::Nothing).then_some(Duration::from_millis(500));
+        let poll = (self.roaming && !matches!(self.source, Source::Demo)).then_some(POLL);
         [play, stall, poll].into_iter().flatten().min()
     }
 
@@ -456,9 +459,8 @@ impl App {
             e,
         };
         let verdict = match &mut self.source {
-            Source::Tape { path, follow } => store::append(path, &line)
-                .and_then(|_| follow.read(&mut self.reel))
-                .map(|_| self.reel.rows().last().map(|row| row.verdict)),
+            Source::Tape { path, follow } => store::claim(path, &line)
+                .and_then(|(_, verdict)| follow.read(&mut self.reel).map(|_| Some(verdict))),
             Source::Demo | Source::Nothing => {
                 self.reel.feed(&line.to_bytes());
                 Ok(self.reel.rows().last().map(|row| row.verdict))
@@ -563,7 +565,8 @@ impl App {
                     self.draft.insert(seat, profile);
                 }
             }
-            Msg::Confirm => self.confirm(),
+            Msg::Confirm if self.can_act() => self.confirm(),
+            Msg::Confirm => {}
             Msg::AskClose if self.can_act() => self.ask = Some(Ask::Close),
             Msg::AskCancel(seat) if self.can_act() => self.ask = Some(Ask::Cancel(seat)),
             Msg::AskClose | Msg::AskCancel(_) => {}
@@ -588,8 +591,8 @@ impl App {
         }
     }
 
-    pub fn start_demo(&mut self) {
-        self.source = Source::Demo;
+    pub fn attach(&mut self, source: Source) {
+        self.source = source;
         self.reel = Reel::default();
         self.index.clear();
         self.indexed = 0;
@@ -598,6 +601,22 @@ impl App {
         self.said.clear();
         self.briefed.clear();
         *self.drawn.borrow_mut() = Drawn::default();
+        self.draft.clear();
+        self.picked = [None, None, None, None];
+        self.ask = None;
+        self.go_live();
+        self.load();
+    }
+
+    pub fn tape(&self) -> Option<&std::path::Path> {
+        match &self.source {
+            Source::Tape { path, .. } => Some(path),
+            Source::Nothing | Source::Demo => None,
+        }
+    }
+
+    pub fn start_demo(&mut self) {
+        self.attach(Source::Demo);
         let mut bytes = Vec::new();
         for line in super::demo::tape(store::now()) {
             line.write(&mut bytes);

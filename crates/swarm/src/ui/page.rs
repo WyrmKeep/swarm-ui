@@ -166,11 +166,15 @@ fn head(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
             .key("phase"),
         );
     let mut end: Vec<Node<Msg>> = Vec::new();
-    end.push(match (app.live(), swarm) {
-        (true, Swarm::Closed(_)) => ui::badge("Closed").tone(Tone::Muted).key("live").into(),
-        (true, _) => ui::badge("Live").tone(Tone::Success).key("live").into(),
-        (false, _) => ui::badge("Replay").tone(Tone::Pending).key("live").into(),
-    });
+    end.extend(
+        match (app.live(), swarm) {
+            (_, Swarm::Empty) => None,
+            (true, Swarm::Closed(_)) => Some(ui::badge("Closed").tone(Tone::Muted)),
+            (true, Swarm::Open(_)) => Some(ui::badge("Live").tone(Tone::Success)),
+            (false, _) => Some(ui::badge("Replay").tone(Tone::Pending)),
+        }
+        .map(|badge| badge.key("live").into()),
+    );
     if app.can_act() {
         end.push(
             ui::button("Close swarm…")
@@ -708,7 +712,7 @@ fn board(app: &App) -> Node<Msg> {
     if first > 0 {
         feed.push(
             ui::text(muted(format!(
-                "{first} earlier lines are on the tape; step back to reach them"
+                "{first} earlier entries are on the tape; step back to reach them"
             )))
             .key("earlier")
             .into(),

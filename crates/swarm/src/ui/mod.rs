@@ -6,8 +6,11 @@ mod robot;
 use std::cell::Cell;
 use std::collections::hash_map::Entry;
 use std::io;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use swarm_tape::{Phase, Reel};
@@ -22,8 +25,8 @@ use crate::cmd::Args;
 use crate::store::{self, Follow, Watch};
 use crate::text;
 
-const IDLE: Duration = Duration::from_secs(3600);
 const MIME: &str = "image/webp";
+const PROGRAM_STATUS: u32 = 7501;
 const HIDE_CARET: &[u8] = b"\x1b[?25l";
 const SHOW_CARET: &[u8] = b"\x1b[?25h";
 const SINK_APC: u32 = 1 << 20;
@@ -42,23 +45,38 @@ pub fn demo_bytes() -> Vec<u8> {
     bytes
 }
 
-fn follow(args: &Args, waker: Option<&Waker>) -> Source {
-    let Some(path) = store::resolve(args.flag("tape")) else {
-        return Source::Nothing;
-    };
+fn follow(path: PathBuf, waker: Option<&Waker>, watching: &Arc<AtomicU64>) -> Source {
     let Ok(follow) = Follow::open(&path) else {
         return Source::Nothing;
     };
+    let mine = watching.fetch_add(1, Ordering::AcqRel) + 1;
     if let (Some(waker), Ok(mut watch)) = (waker.cloned(), Watch::new(&path)) {
+        let watching = watching.clone();
         std::thread::spawn(move || {
-            loop {
-                if watch.wait(IDLE) {
+            while watching.load(Ordering::Acquire) == mine {
+                if watch.wait(app::POLL) {
                     waker.wake();
                 }
             }
         });
     }
     Source::Tape { path, follow }
+}
+
+fn roam(app: &mut App, waker: Option<&Waker>, watching: &Arc<AtomicU64>) -> bool {
+    if !app.roaming || matches!(app.source, Source::Demo) {
+        return false;
+    }
+    let found = std::env::current_dir()
+        .ok()
+        .and_then(|here| store::pointed(&here));
+    match found {
+        Some(path) if app.tape() != Some(path.as_path()) => {
+            app.attach(follow(path, waker, watching));
+            true
+        }
+        _ => false,
+    }
 }
 
 fn standing(app: &App) -> &'static str {
@@ -90,11 +108,14 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
     let waker = session.waker();
     let still = args.has("still") || session.caps().reduce_motion;
     let mut app = App::new(Source::Nothing, args.stall(), still);
+    let watching = Arc::new(AtomicU64::new(0));
     if args.has("demo") {
         app.start_demo();
+    } else if let Some(path) = store::pinned(args.flag("tape")) {
+        app.attach(follow(path, waker.as_ref(), &watching));
     } else {
-        app.source = follow(args, waker.as_ref());
-        app.load();
+        app.roaming = true;
+        roam(&mut app, waker.as_ref(), &watching);
     }
     let surface = session
         .open(
@@ -117,7 +138,7 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
         let state = standing(&app);
         if state != reported {
             session
-                .write_raw(format!("\x1b]7501;state={state}\x1b\\").as_bytes())
+                .write_raw(format!("\x1b]{PROGRAM_STATUS};state={state}\x1b\\").as_bytes())
                 .map_err(fault)?;
             reported = state;
         }
@@ -144,12 +165,15 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
             let wait = app.wake_in(Instant::now());
             match session.next(wait).map_err(fault)? {
                 None => {
+                    let before = (app.reel.len(), app.beat(), app.phase(), app.play.is_some());
                     app.wall = store::now();
-                    if matches!(app.source, Source::Nothing) {
-                        app.source = follow(args, waker.as_ref());
-                    }
+                    let moved = roam(&mut app, waker.as_ref(), &watching);
                     app.load();
                     app.tick(Instant::now());
+                    let after = (app.reel.len(), app.beat(), app.phase(), app.play.is_some());
+                    if !moved && before == after {
+                        continue;
+                    }
                 }
                 Some(Input::Msg(msg, _)) => app.update(msg),
                 Some(Input::Key(key)) => {
