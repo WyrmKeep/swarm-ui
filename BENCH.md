@@ -50,7 +50,7 @@ A real `tern-sdk` session writes to a terminal that discards the bytes. Each row
 
 | | Before | After | Frame |
 |---|---|---|---|
-| A key press: move the selection in Members | 86 µs | 82 µs | 1.1 kB |
+| A key press: move the selection in Members | 86 µs | 61 µs | 0.2 kB |
 | A new line while live on Overview | 75 µs | 68 µs | 0.7 kB |
 | A replay step on the Tape lens, 100,000 line tape | 222 µs | 84 µs | 1.1 kB |
 | A replay step on the Board, 100,000 line tape | 1.29 ms (200 lines in view) | 0.52 ms (100 lines in view) | 1.3 kB |
@@ -64,6 +64,7 @@ What changed:
 - The Board keeps each post's node and each block of 25 posts, so a frame builds only the block the playhead is in. Its window went from 200 lines to 100.
 
 - The page now sits in a split that fills the pane, so the Board's posts scroll under a header that stays put. That costs about 3 µs a frame: the first three rows were 78, 64 and 80 µs before it.
+- Members is a list of Tern's own `agent` rows in place of a table beside a card. Moving the selection now changes one mark: 61 µs and 162 bytes, where the table took 82 µs and 1.1 kB.
 
 Adding the 19 µs wake, a line written by a worker is in a frame on its way to Tern about 90 µs later.
 

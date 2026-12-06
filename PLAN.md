@@ -146,7 +146,7 @@ dock     ⏮ ◀ ▶ ▶|   ────────●──────  4 of 
 |---|---|
 | Overview | Stats (seats done, running, threads open, posts), then threads as a table beside the selected thread's seats |
 | Board | Every post, numbered, beside the selected post in full. In replay the selection follows the playhead |
-| Members | Coordinator, active, retired; model, state, what each is doing now, beside the selected member's brief and result |
+| Members | The coordinator, then who is working, waiting and finished, one native `agent` row each: thread, task, model, tool calls, time, and under a working seat the tool it runs now and why. Enter opens a member's facts, last post and brief |
 | Tape | A lane per seat with its activity along the tape, beside the post under the playhead |
 
 Every state is designed, and the robot has a pose for it:
