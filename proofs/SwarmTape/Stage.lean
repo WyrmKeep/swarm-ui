@@ -16,7 +16,7 @@ def Stage.all : List Stage :=
   [.planned, .cast, .spawning, .active, .done, .failed, .cancelled]
 
 def Ended.stage : Ended → Stage
-  | .done _ => .done
+  | .done _ _ => .done
   | .failed _ => .failed
   | .cancelled _ => .cancelled
 

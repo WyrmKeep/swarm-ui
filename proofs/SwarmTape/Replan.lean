@@ -5,7 +5,8 @@ namespace Tape
 theorem Open.replan_ok {o o' : Open} {plan : Plan} (h : o.replan plan = .ok o') :
     plan.fault = none ∧ o.stranded plan = false ∧
       ∃ seated left, reseat o.profiles plan.seats o.seats = (seated, left) ∧
-        o'.threads = plan.threads ∧ o'.seats = seated ++ left.filter (·.life.started) := by
+        o'.threads = plan.threads ∧ o'.seats = seated ++ left.filter (·.life.started) ∧
+          fits o'.seats = none ∧ o'.budget = o.budget := by
   unfold Open.replan at h
   cases hf : plan.fault with
   | some fault => simp [hf] at h
@@ -17,13 +18,17 @@ theorem Open.replan_ok {o o' : Open} {plan : Plan} (h : o.replan plan = .ok o') 
       simp only [hs, Bool.false_eq_true, ite_false] at h
       cases hr : reseat o.profiles plan.seats o.seats with
       | mk seated left =>
-        simp only [hr, Except.ok.injEq] at h
-        subst h
-        exact ⟨rfl, hs', seated, left, rfl, rfl, rfl⟩
+        simp only [hr] at h
+        cases hfit : fits (seated ++ left.filter (·.life.started)) with
+        | some fault => simp [hfit] at h
+        | none =>
+          simp only [hfit, Except.ok.injEq] at h
+          subst h
+          exact ⟨rfl, hs', seated, left, rfl, rfl, rfl, hfit, rfl⟩
 
 theorem Open.replan_evolves {o o' : Open} {plan : Plan} (h : o.replan plan = .ok o') :
     o.Evolves o' (fun _ _ => False) := by
-  obtain ⟨_, _, seated, left, hr, _, hseats⟩ := Open.replan_ok h
+  obtain ⟨_, _, seated, left, hr, _, hseats, _⟩ := Open.replan_ok h
   constructor
   · intro q hq hstarted
     rw [hseats]
@@ -52,7 +57,7 @@ theorem Open.replan_evolves {o o' : Open} {plan : Plan} (h : o.replan plan = .ok
 
 theorem Open.replan_wf {o o' : Open} {plan : Plan} (hw : o.Wf) (h : o.replan plan = .ok o') :
     o'.Wf := by
-  obtain ⟨hf, hs, seated, left, hr, ht, hseats⟩ := Open.replan_ok h
+  obtain ⟨hf, hs, seated, left, hr, ht, hseats, _⟩ := Open.replan_ok h
   obtain ⟨p1, p2, p3⟩ := Plan.fault_none hf
   obtain ⟨w1, _, _⟩ := hw
   have hnames : seated.map (·.name) = plan.seats.map (·.name) := by

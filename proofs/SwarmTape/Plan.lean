@@ -50,22 +50,26 @@ theorem seatFault_none {threads before : List String} {specs : List SeatSpec}
           · rw [ite_eq_left h4] at h
             cases h
           · rw [ite_eq_right h4] at h
-            obtain ⟨n1, n2, n3⟩ := ih h
-            have hname : spec.name ∉ before := by simpa using h3
-            have hthread : spec.thread ∈ threads := by simpa using h4
-            refine ⟨?_, ?_, ?_⟩
-            · rw [List.map_cons, List.nodup_cons]
-              refine ⟨fun hm => ?_, n1⟩
-              obtain ⟨r, hr, hrn⟩ := List.mem_map.mp hm
-              exact n2 r hr (by rw [hrn]; exact List.mem_cons_self ..)
-            · intro x hx hb
-              rcases List.mem_cons.mp hx with rfl | hx
-              · exact hname hb
-              · exact n2 x hx (List.mem_cons_of_mem _ hb)
-            · intro x hx
-              rcases List.mem_cons.mp hx with rfl | hx
-              · exact hthread
-              · exact n3 x hx
+            by_cases h5 : (!spec.owns.all plain) = true
+            · rw [ite_eq_left h5] at h
+              cases h
+            · rw [ite_eq_right h5] at h
+              obtain ⟨n1, n2, n3⟩ := ih h
+              have hname : spec.name ∉ before := by simpa using h3
+              have hthread : spec.thread ∈ threads := by simpa using h4
+              refine ⟨?_, ?_, ?_⟩
+              · rw [List.map_cons, List.nodup_cons]
+                refine ⟨fun hm => ?_, n1⟩
+                obtain ⟨r, hr, hrn⟩ := List.mem_map.mp hm
+                exact n2 r hr (by rw [hrn]; exact List.mem_cons_self ..)
+              · intro x hx hb
+                rcases List.mem_cons.mp hx with rfl | hx
+                · exact hname hb
+                · exact n2 x hx (List.mem_cons_of_mem _ hb)
+              · intro x hx
+                rcases List.mem_cons.mp hx with rfl | hx
+                · exact hthread
+                · exact n3 x hx
 
 theorem Plan.fault_none {plan : Plan} (h : plan.fault = none) :
     plan.threads.Nodup ∧ (plan.seats.map (·.name)).Nodup ∧
