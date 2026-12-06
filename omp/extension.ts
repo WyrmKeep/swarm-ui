@@ -14,7 +14,6 @@ const SHELL_TOOLS: Record<string, true> = { bash: true, eval: true };
 const FILE_TOOLS: Record<string, true> = { write: true, edit: true };
 const LEADERS: Record<string, true> = { [USER]: true, [COORDINATOR]: true };
 const ENDINGS: Record<string, true> = { completed: true, failed: true, aborted: true };
-const OVER: Record<string, true> = { done: true, failed: true, cancelled: true };
 const TELLING = ["path", "command", "pattern", "query", "url", "code"];
 const NOTE_LIMIT = 80;
 const BRIEFS_KEPT = 32;
@@ -55,16 +54,13 @@ type SpawnEvent = {
 type ChildCall = { type?: string; toolName?: string; intent?: unknown; args?: Record<string, unknown> };
 type ChildEvent = { id?: string; event?: ChildCall & { message?: { role?: string; content?: unknown } } };
 type Lifecycle = { id?: string; status?: string };
-type Standing = {
-	open?: boolean;
-	tally?: { seats?: number; spawning?: number; active?: number };
-	seats?: { name?: string; stage?: string }[];
-};
+type Standing = { open?: boolean; tally?: { seats?: number; spawning?: number; active?: number } };
 type Listed = { sessions?: { tabs?: { blocks?: { id?: number; command?: string; live?: boolean }[] }[] }[] };
 
 const tape = { path: "", fd: -1, read: 0, rest: "", watcher: undefined as FSWatcher | undefined };
 const briefs = new Map<string, Item[]>();
 const jobs = new Map<string, Running>();
+const seated = new Map<string, string>();
 let host: Host | undefined;
 let wired: Bus | undefined;
 
@@ -281,7 +277,9 @@ export default function swarm(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", (_event: unknown, ctx: Host) => {
-		if (ctx.agent?.kind === MAIN) detach();
+		if (ctx.agent?.kind !== MAIN) return;
+		detach();
+		seated.clear();
 	});
 
 	pi.on("tool_result", async (event: ToolEvent, ctx: Host) => {
@@ -304,13 +302,11 @@ export default function swarm(pi: ExtensionAPI) {
 		const target = String(input.path ?? "");
 		if (FILE_TOOLS[tool] && touchesTape(target, ctx.cwd ?? ".")) return { block: true, reason: NOT_THE_TAPE };
 		const peer = PEER.exec(target)?.[1];
-		const now = tool === "write" && peer ? await standing() : undefined;
-		if (peer && now?.open) {
-			const name = jobs.get(peer)?.seat ?? peer;
-			const seat = now.seats?.find(known => known.name === name);
-			if (seat && OVER[seat.stage ?? ""]) return { block: true, reason: `The seat \`${name}\` ${RUNS_ONCE}` };
+		if (tool === "write" && peer && (await open())) {
+			const seat = seated.get(peer);
+			if (seat && !jobs.has(peer)) return { block: true, reason: `The seat \`${seat}\` ${RUNS_ONCE}` };
 			const from = ctx.agent?.kind === MAIN ? COORDINATOR : (jobs.get(ctx.agent?.id ?? "")?.seat ?? "");
-			const to = seat?.name ?? COORDINATOR;
+			const to = seat ?? COORDINATOR;
 			if (from && from !== to) append(post(from, to, String(input.content ?? "")));
 		}
 	});
@@ -329,7 +325,9 @@ export default function swarm(pi: ExtensionAPI) {
 				reason: `The swarm tape did not accept this spawn (${claim.err.trim() || "no reason given"}). While a swarm is open, every task is a planned seat on the profile the user confirmed: name the task after its seat and use that agent. \`swarm status\` shows the cast.`,
 			};
 		}
-		jobs.set(String(event.spawnKey ?? seat), { seat, said: "", doing: "" });
+		const worker = String(event.spawnKey ?? seat);
+		jobs.set(worker, { seat, said: "", doing: "" });
+		seated.set(worker, seat);
 		append(post(COORDINATOR, seat, String(item.assignment ?? item.task ?? "")));
 	});
 }

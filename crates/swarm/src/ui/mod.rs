@@ -197,6 +197,7 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
                             app.reel.len(),
                             app.beat(),
                             app.phase(),
+                            app.live_phase(),
                             app.play.is_some(),
                             app.tall,
                         )

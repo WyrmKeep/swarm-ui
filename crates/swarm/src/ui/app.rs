@@ -450,9 +450,9 @@ impl App {
     pub fn wake_in(&self, now: Instant) -> Option<Duration> {
         let play = self.play.map(|due| due.saturating_duration_since(now));
         let stall = self
+            .reel
             .live()
-            .then(|| self.swarm().next_change(self.wall, self.limit))
-            .flatten()
+            .next_change(self.wall, self.limit)
             .map(|due| Duration::from_millis(due.saturating_sub(self.wall)));
         let poll = self.roaming.then_some(POLL);
         [play, stall, poll].into_iter().flatten().min()

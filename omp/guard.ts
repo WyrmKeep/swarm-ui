@@ -1,5 +1,5 @@
 const QUOTING = /\\\r?\n|["'`\\]/g;
-const CONFIRM = /\bswarm\b(?:[\s,]+--tape[\s,=]+\S+)?[\s,]+confirm\b/;
+const CONFIRM = /\bswarm\b(?:[\s,]+--?[\w-]*(?:[\s,=]+(?!confirm\b)[^\s,-]\S*)?)*[\s,]+confirm\b/;
 const TAPE_FLAG = /--tape[\s,=]+\S+/g;
 
 const flat = (command: string): string => command.replace(QUOTING, "");

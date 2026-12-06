@@ -24,6 +24,17 @@ test("every spelling of the confirm command is one", () => {
 	expect(confirms('subprocess.run(["swarm", "confirm", "--all"])')).toBe(true);
 });
 
+test("flags ahead of the word do not hide it", () => {
+	expect(confirms("swarm --all confirm")).toBe(true);
+	expect(confirms("swarm --json confirm --all")).toBe(true);
+	expect(confirms("swarm --by user confirm --all")).toBe(true);
+	expect(confirms("swarm -- confirm a=fast")).toBe(true);
+	expect(confirms(`swarm --tape=${TAPE} confirm --all`)).toBe(true);
+	expect(confirms("swarm --json status; echo confirm")).toBe(false);
+	expect(confirms("swarm --stall 5 status | grep confirm")).toBe(false);
+	expect(confirms("swarm --all confirmation")).toBe(false);
+});
+
 test("the tape is named only as the value of --tape", () => {
 	expect(reaches(`swarm status --tape ${TAPE}`, TAPE)).toBe(false);
 	expect(reaches(`swarm wait --for cast --tape "${TAPE}"`, TAPE)).toBe(false);

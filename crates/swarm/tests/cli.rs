@@ -233,6 +233,8 @@ fn the_task_opens_the_tape_and_its_plan_fills_that_tape() {
     let status = bench.status();
     assert_eq!(status["goal"]["title"], "Check the command line");
     assert_eq!(status["tally"]["seats"], 2);
+    assert_eq!(bench.code(&["plan", "--goal", "Only a new title"]), 1);
+    assert_eq!(bench.status()["tally"]["seats"], 2);
     assert_ne!(bench.opened(), asked);
 }
 

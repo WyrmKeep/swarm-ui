@@ -169,6 +169,9 @@ fn awaits_its_plan(tape: &Path) -> bool {
 
 fn plan(args: &Args) -> Outcome {
     let plan = match args.flag("goal") {
+        Some(_) if !args.has("new") => {
+            return Err("--goal opens a tape on the task alone: use it with --new".to_owned());
+        }
         Some(title) => Plan {
             goal: Goal {
                 title: title.to_owned(),

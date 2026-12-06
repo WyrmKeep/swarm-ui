@@ -83,7 +83,7 @@ A brief names what the seat owns, what it must not touch, and what "done" means.
 ## 5. While they work
 
 - Stay free. Read what comes back, judge it, decide what is next. Do not do a seat's work yourself.
-- Steer a seat that is still working with `swarm post coordinator SEAT "…"` (in omp, `write agent://SEAT`). A seat that has ended is finished: more work, even one line of it, is a new seat.
+- Steer a seat that is still working with `swarm post coordinator SEAT "…"` (in omp, `write agent://ID` with the id the task tool gave that seat). A seat that has ended is finished: more work, even one line of it, is a new seat.
 - `swarm status` shows the swarm as the tape has it. A seat that has said nothing for five minutes shows as quiet.
 - `swarm cancel SEAT "reason"` stops a seat. The user can do the same from the panel.
 - When a seat fails, decide: plan a new seat for the fix (then offer and wait again), or stop.
