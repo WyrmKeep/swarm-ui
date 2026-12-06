@@ -56,7 +56,7 @@ Tell the user the cast is waiting in the Swarm panel, then:
 swarm wait --for cast --timeout 900
 ```
 
-It returns when every seat has a profile the user confirmed and prints `seat<TAB>profile` per line. The user may have changed your picks; use what is printed. **Never run `swarm confirm`.** Only the user does. A timeout (exit 3) means they have not answered: say so and wait again. Exit 2 means the user closed the swarm instead: stop.
+It returns when every seat has a profile the user confirmed and prints `seat<TAB>profile` per line. The user may have changed your picks; use what is printed. **Never run `swarm confirm`.** Only the user does, and the command refuses in an agent's shell. A timeout (exit 3) means they have not answered: say so and wait again. Exit 2 means the user closed the swarm instead: stop.
 
 ## 4. Start the seats
 
@@ -83,7 +83,7 @@ A brief names what the seat owns, what it must not touch, and what "done" means.
 ## 5. While they work
 
 - Stay free. Read what comes back, judge it, decide what is next. Do not do a seat's work yourself.
-- Steer with `swarm post coordinator SEAT "…"` (in omp, `write agent://SEAT`).
+- Steer a seat that is still working with `swarm post coordinator SEAT "…"` (in omp, `write agent://SEAT`). A seat that has ended is finished: more work, even one line of it, is a new seat.
 - `swarm status` shows the swarm as the tape has it. A seat that has said nothing for five minutes shows as quiet.
 - `swarm cancel SEAT "reason"` stops a seat. The user can do the same from the panel.
 - When a seat fails, decide: plan a new seat for the fix (then offer and wait again), or stop.

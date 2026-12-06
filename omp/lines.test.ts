@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { clip, headline, POST_LIMIT } from "./lines";
+import { clip, gist, headline, POST_LIMIT } from "./lines";
 import { sample } from "./sample";
 
 const FIXTURE = join(import.meta.dir, "lines.fixture.jsonl");
@@ -16,6 +16,17 @@ test("the fixture the Rust fold parses is what this module writes", () => {
 
 test("a summary is the first line that says something", () => {
 	expect(headline("\n\n  Span on every token  \nmore")).toBe("Span on every token");
+});
+
+test("a result's gist skips the labels a report opens with", () => {
+	expect(gist("**Files written**\n- `js/srs.js`: Leitner scheduling\n")).toBe("`js/srs.js`: Leitner scheduling");
+	expect(gist("## Files written\n\nFiles written:\n1. `js/util.js`")).toBe("`js/util.js`");
+	expect(gist("All 13 tests pass.\n\n## Files written")).toBe("All 13 tests pass.");
+	expect(gist("**Files written** (only this one): `js/views/home.js`")).toBe(
+		"**Files written** (only this one): `js/views/home.js`",
+	);
+	expect(gist("## Checks run")).toBe("## Checks run");
+	expect(gist("")).toBe("");
 });
 
 test("long bodies are cut, and say so", () => {
