@@ -34,7 +34,8 @@ theorem find_of_mem_nodup {seats : List Seat} (hn : (seats.map (·.name)).Nodup)
 theorem Open.touch_ok {o o' : Open} {name : String} {f : Seat → Except Why Seat}
     (h : o.touch name f = .ok o') :
     ∃ pre seat seat' post, o.seats = pre ++ seat :: post ∧ o'.seats = pre ++ seat' :: post ∧
-      o'.threads = o.threads ∧ o'.posts = o.posts ∧ seat.name = name ∧ f seat = .ok seat' := by
+      o'.threads = o.threads ∧ o'.posts = o.posts ∧ o'.budget = o.budget ∧ seat.name = name ∧
+        f seat = .ok seat' := by
   unfold Open.touch at h
   cases hu : updateFirst name f o.seats with
   | error why => simp [hu] at h
@@ -42,13 +43,13 @@ theorem Open.touch_ok {o o' : Open} {name : String} {f : Seat → Except Why Sea
     simp only [hu, Except.ok.injEq] at h
     obtain ⟨pre, seat, seat', post, h1, h2, _, h4, h5⟩ := updateFirst_ok hu
     subst h
-    exact ⟨pre, seat, seat', post, h1, h2, rfl, rfl, h4, h5⟩
+    exact ⟨pre, seat, seat', post, h1, h2, rfl, rfl, rfl, h4, h5⟩
 
-theorem Open.touch_evolves {o o' : Open} {name : String} {f : Seat → Except Why Seat}
-    (ht : Seat.Tame f) (h : o.touch name f = .ok o') :
+theorem Open.touch_evolves {o o' : Open} {name : String} {ready : Row → Prop}
+    {f : Seat → Except Why Seat} (ht : Seat.Tame ready f) (h : o.touch name f = .ok o') :
     o.Evolves o' (fun _ _ => False) := by
-  obtain ⟨pre, seat, seat', post, h1, h2, _, _, _, h5⟩ := Open.touch_ok h
-  obtain ⟨n1, n2, n3, n4⟩ := ht seat seat' h5
+  obtain ⟨pre, seat, seat', post, h1, h2, _, _, _, _, h5⟩ := Open.touch_ok h
+  obtain ⟨n1, n2, n3, n4, _⟩ := ht seat seat' h5
   constructor
   · intro q hq hs
     rw [h1] at hq
@@ -70,10 +71,11 @@ theorem Open.touch_evolves {o o' : Open} {name : String} {f : Seat → Except Wh
       · exact Or.inl ⟨q', by rw [h1]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hq),
           rfl, hp⟩
 
-theorem Open.touch_wf {o o' : Open} {name : String} {f : Seat → Except Why Seat}
-    (ht : Seat.Tame f) (hw : o.Wf) (h : o.touch name f = .ok o') : o'.Wf := by
-  obtain ⟨pre, seat, seat', post, h1, h2, h3, _, _, h5⟩ := Open.touch_ok h
-  obtain ⟨n1, n2, _, _⟩ := ht seat seat' h5
+theorem Open.touch_wf {o o' : Open} {name : String} {ready : Row → Prop}
+    {f : Seat → Except Why Seat} (ht : Seat.Tame ready f) (hw : o.Wf)
+    (h : o.touch name f = .ok o') : o'.Wf := by
+  obtain ⟨pre, seat, seat', post, h1, h2, h3, _, _, _, h5⟩ := Open.touch_ok h
+  obtain ⟨n1, n2, _, _, _⟩ := ht seat seat' h5
   obtain ⟨w1, w2, w3⟩ := hw
   refine ⟨?_, by rw [h3]; exact w2, ?_⟩
   · have : o'.seats.map (·.name) = o.seats.map (·.name) := by
@@ -124,7 +126,8 @@ theorem Open.map_evolves {o o' : Open} (g : Seat → Seat)
 
 theorem Open.offer_ok {o o' : Open} {offer : Offer} (h : o.offer offer = .ok o') :
     ∃ g : Seat → Seat, (∀ seat, (g seat).name = seat.name ∧ (g seat).thread = seat.thread ∧
-      (g seat).life = seat.life) ∧ o'.seats = o.seats.map g ∧ o'.threads = o.threads := by
+      (g seat).life = seat.life ∧ (g seat).row = seat.row) ∧ o'.seats = o.seats.map g ∧
+        o'.threads = o.threads ∧ o'.budget = o.budget := by
   unfold Open.offer at h
   by_cases hd : duplicateProfile offer.profiles = true
   · simp [hd] at h
@@ -137,43 +140,45 @@ theorem Open.offer_ok {o o' : Open} {offer : Offer} (h : o.offer offer = .ok o')
       refine ⟨fun seat =>
         match offer.picks.lookup seat.name with
         | some pick => { seat with pick := some pick }
-        | none => seat, ?_, rfl, rfl⟩
+        | none => seat, ?_, rfl, rfl, rfl⟩
       intro seat
-      cases hl : offer.picks.lookup seat.name <;> simp [hl]
+      cases hl : offer.picks.lookup seat.name <;> simp [hl, Seat.row]
 
 theorem Open.offer_wf {o o' : Open} {offer : Offer} (hw : o.Wf) (h : o.offer offer = .ok o') :
     o'.Wf := by
-  obtain ⟨g, hg, hs, ht⟩ := Open.offer_ok h
+  obtain ⟨g, hg, hs, ht, _⟩ := Open.offer_ok h
   exact Open.map_wf g (fun seat => ⟨(hg seat).1, (hg seat).2.1⟩) hs ht hw
 
 theorem Open.offer_evolves {o o' : Open} {offer : Offer} (h : o.offer offer = .ok o') :
     o.Evolves o' (fun _ _ => False) := by
   obtain ⟨g, hg, hs, _⟩ := Open.offer_ok h
-  exact Open.map_evolves g (fun seat => ⟨(hg seat).1, (hg seat).2.2⟩) hs
+  exact Open.map_evolves g (fun seat => ⟨(hg seat).1, (hg seat).2.2.1⟩) hs
 
 theorem lookup_mem {cast : List (String × String)} {name profile : String}
     (h : cast.lookup name = some profile) : (name, profile) ∈ cast := by
   obtain ⟨l₁, l₂, rfl, _⟩ := List.lookup_eq_some_iff.mp h
   simp
 
-theorem Open.confirm_ok {o o' : Open} {cast : List (String × String)}
-    (hw : (o.seats.map (·.name)).Nodup) (h : o.confirm cast = .ok o') :
+theorem Open.confirm_ok {o o' : Open} {cast : List (String × String)} {budget : Option Nat}
+    (hw : (o.seats.map (·.name)).Nodup) (h : o.confirm cast budget = .ok o') :
     o'.threads = o.threads ∧
       o'.seats = o.seats.map (fun seat =>
         match cast.lookup seat.name with
         | some profile => { seat with life := .cast profile }
         | none => seat) ∧
-      ∀ q ∈ o.seats, q.life.started = true → cast.lookup q.name = none := by
+      (∀ q ∈ o.seats, q.life.started = true → cast.lookup q.name = none) ∧
+      o'.budget = budget.getD o.budget := by
   unfold Open.confirm at h
-  by_cases hc : cast.isEmpty = true
-  · simp [hc] at h
-  · simp only [hc, Bool.false_eq_true, ite_false] at h
+  by_cases hc : (cast.isEmpty && budget.isNone) = true
+  · rw [ite_eq_left hc] at h
+    cases h
+  · rw [ite_eq_right hc] at h
     cases hf : cast.findSome? o.castFault with
     | some why => simp [hf] at h
     | none =>
       simp only [hf, Except.ok.injEq] at h
       subst h
-      refine ⟨rfl, rfl, ?_⟩
+      refine ⟨rfl, rfl, ?_, rfl⟩
       intro q hq hs
       cases hl : cast.lookup q.name with
       | none => rfl
@@ -184,17 +189,17 @@ theorem Open.confirm_ok {o o' : Open} {cast : List (String × String)}
         simp only [Open.castFault, Open.find, find_of_mem_nodup hw hq, hs] at hfault
         cases hfault
 
-theorem Open.confirm_wf {o o' : Open} {cast : List (String × String)} (hw : o.Wf)
-    (h : o.confirm cast = .ok o') : o'.Wf := by
+theorem Open.confirm_wf {o o' : Open} {cast : List (String × String)} {budget : Option Nat}
+    (hw : o.Wf) (h : o.confirm cast budget = .ok o') : o'.Wf := by
   obtain ⟨ht, hs, _⟩ := Open.confirm_ok hw.1 h
   refine Open.map_wf _ ?_ hs ht hw
   intro seat
   cases cast.lookup seat.name <;> simp
 
-theorem Open.confirm_evolves {o o' : Open} {cast : List (String × String)} (hw : o.Wf)
-    (h : o.confirm cast = .ok o') :
+theorem Open.confirm_evolves {o o' : Open} {cast : List (String × String)}
+    {budget : Option Nat} (hw : o.Wf) (h : o.confirm cast budget = .ok o') :
     o.Evolves o' (fun name profile => cast.lookup name = some profile) := by
-  obtain ⟨_, hs, hstarted⟩ := Open.confirm_ok hw.1 h
+  obtain ⟨_, hs, hstarted, _⟩ := Open.confirm_ok hw.1 h
   constructor
   · intro q hq hq'
     refine ⟨q, ?_, rfl, Life.Follows.refl _⟩

@@ -24,7 +24,8 @@ def Swarm.Grants (grant : String → String → Prop) (s s' : Swarm) : Prop :=
     (∃ life, (n, life) ∈ s.entries ∧ life.profile? = some p) ∨ grant n p
 
 def lineGrant (line : Line) (name profile : String) : Prop :=
-  line.actor = .user ∧ ∃ cast, line.event = .confirm cast ∧ cast.lookup name = some profile
+  line.actor = .user ∧ ∃ cast budget, line.event = .confirm cast budget ∧
+    cast.lookup name = some profile
 
 theorem Open.mem_entries {o : Open} {n : String} {life : Life} :
     (n, life) ∈ (Swarm.opened o).entries ↔ ∃ q ∈ o.seats, q.name = n ∧ q.life = life := by
@@ -93,11 +94,40 @@ theorem Open.post_ok {o o' : Open} {sender receiver : Actor} (hw : o.Wf)
       | ok o'' =>
         simp only [ht, Except.ok.injEq] at h
         subst h
-        have hwf := Open.touch_wf Seat.spoke_tame hw ht
+        have hwf := Open.touch_wf (Seat.spoke_tame fun _ => False) hw ht
         exact ⟨Open.wf_of_seats rfl rfl hwf,
-          (Open.touch_evolves Seat.spoke_tame ht).of_seats_eq rfl⟩
+          (Open.touch_evolves (Seat.spoke_tame fun _ => False) ht).of_seats_eq rfl⟩
   · simp only [hr] at h
     cases h
+
+theorem Open.decide_ok {o o' : Open} {sender : Actor} {key : String} {said : Bool}
+    (hw : o.Wf) (h : o.decide sender key said = .ok o') :
+    o'.Wf ∧ o.Evolves o' (fun _ _ => False) := by
+  unfold Open.decide at h
+  by_cases hk : (!named key) = true
+  · rw [ite_eq_left hk] at h
+    cases h
+  · rw [ite_eq_right hk] at h
+    by_cases hs : (!said) = true
+    · rw [ite_eq_left hs] at h
+      cases h
+    · rw [ite_eq_right hs] at h
+      cases sender with
+      | user =>
+        cases h
+        exact ⟨Open.wf_of_seats rfl rfl hw, Open.evolves_of_seats _ rfl⟩
+      | coordinator =>
+        cases h
+        exact ⟨Open.wf_of_seats rfl rfl hw, Open.evolves_of_seats _ rfl⟩
+      | seat name =>
+        cases ht : o.touch name Seat.woke with
+        | error why => simp [ht] at h
+        | ok o'' =>
+          simp only [ht, Except.ok.injEq] at h
+          subst h
+          have hwf := Open.touch_wf (Seat.woke_tame fun _ => False) hw ht
+          exact ⟨Open.wf_of_seats rfl rfl hwf,
+            (Open.touch_evolves (Seat.woke_tame fun _ => False) ht).of_seats_eq rfl⟩
 
 theorem Open.apply_ok {o o' : Open} {line : Line} (hw : o.Wf) (h : o.apply line = .ok o') :
     o'.Wf ∧ o.Evolves o' (lineGrant line) := by
@@ -108,22 +138,23 @@ theorem Open.apply_ok {o o' : Open} {line : Line} (hw : o.Wf) (h : o.apply line 
   · exact ⟨Open.replan_wf hw h, (Open.replan_evolves h).weaken (fun _ _ hf => hf.elim)⟩
   · exact ⟨Open.offer_wf hw h, (Open.offer_evolves h).weaken (fun _ _ hf => hf.elim)⟩
   · exact ⟨Open.confirm_wf hw h, (Open.confirm_evolves hw h).weaken
-      (fun _ _ hg => ⟨rfl, _, rfl, hg⟩)⟩
-  · exact ⟨Open.touch_wf (Seat.spawned_tame _) hw h,
-      (Open.touch_evolves (Seat.spawned_tame _) h).weaken (fun _ _ hf => hf.elim)⟩
-  · exact ⟨Open.touch_wf Seat.woke_tame hw h,
-      (Open.touch_evolves Seat.woke_tame h).weaken (fun _ _ hf => hf.elim)⟩
+      (fun _ _ hg => ⟨rfl, _, _, rfl, hg⟩)⟩
+  · exact ⟨Open.touch_wf (Seat.spawned_tame _ _ _) hw h,
+      (Open.touch_evolves (Seat.spawned_tame _ _ _) h).weaken (fun _ _ hf => hf.elim)⟩
+  · exact ⟨Open.touch_wf (Seat.noted_tame (fun _ => False) _) hw h,
+      (Open.touch_evolves (Seat.noted_tame (fun _ => False) _) h).weaken (fun _ _ hf => hf.elim)⟩
+  · cases h
+    exact ⟨Open.wf_of_seats rfl rfl hw, Open.evolves_of_seats _ rfl⟩
   · exact ⟨(Open.post_ok hw h).1, (Open.post_ok hw h).2.weaken (fun _ _ hf => hf.elim)⟩
-  · exact ⟨Open.touch_wf (Seat.finished_tame _ fun _ => rfl) hw h,
-      (Open.touch_evolves (Seat.finished_tame _ fun _ => rfl) h).weaken
-        (fun _ _ hf => hf.elim)⟩
-  · exact ⟨Open.touch_wf (Seat.finished_tame _ fun _ => rfl) hw h,
-      (Open.touch_evolves (Seat.finished_tame _ fun _ => rfl) h).weaken
-        (fun _ _ hf => hf.elim)⟩
-  · exact ⟨Open.touch_wf Seat.cancelled_tame hw h,
-      (Open.touch_evolves Seat.cancelled_tame h).weaken (fun _ _ hf => hf.elim)⟩
-  · exact ⟨Open.touch_wf Seat.cancelled_tame hw h,
-      (Open.touch_evolves Seat.cancelled_tame h).weaken (fun _ _ hf => hf.elim)⟩
+  · exact ⟨(Open.decide_ok hw h).1, (Open.decide_ok hw h).2.weaken (fun _ _ hf => hf.elim)⟩
+  · exact ⟨Open.touch_wf (Seat.concluded_tame (fun _ => False) _ _) hw h,
+      (Open.touch_evolves (Seat.concluded_tame (fun _ => False) _ _) h).weaken (fun _ _ hf => hf.elim)⟩
+  · exact ⟨Open.touch_wf (Seat.failed_tame (fun _ => False) _) hw h,
+      (Open.touch_evolves (Seat.failed_tame (fun _ => False) _) h).weaken (fun _ _ hf => hf.elim)⟩
+  · exact ⟨Open.touch_wf (Seat.cancelled_tame (fun _ => False)) hw h,
+      (Open.touch_evolves (Seat.cancelled_tame (fun _ => False)) h).weaken (fun _ _ hf => hf.elim)⟩
+  · exact ⟨Open.touch_wf (Seat.cancelled_tame (fun _ => False)) hw h,
+      (Open.touch_evolves (Seat.cancelled_tame (fun _ => False)) h).weaken (fun _ _ hf => hf.elim)⟩
   · cases h
 
 end Tape
