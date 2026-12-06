@@ -1,0 +1,160 @@
+{"t":0,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["read"]},{"name":"b","thread":"x","task":"task","needs":[]},{"name":"c","thread":"y","task":"task","needs":[]}]}}}
++ open posts=0 threads=x,y profiles= [a@y#0?-{read}:planned;b@x#0?-{}:planned;c@y#0?-{}:planned]
+{"t":1,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["read"]},{"name":"c","thread":"y","task":"task","needs":[]}]}}}
++ open posts=0 threads=x,y profiles= [a@y#0?-{read}:planned;c@y#0?-{}:planned]
+{"t":2,"by":"user","e":{"offer":{"profiles":[{"name":"q","tools":["edit","read"]}],"picks":{"c":{"profile":"q"}}}}}
+- open posts=0 threads=x,y profiles= [a@y#0?-{read}:planned;c@y#0?-{}:planned]
+{"t":3,"by":"coordinator","e":{"offer":{"profiles":[{"name":"p"},{"name":"q","tools":["edit","read"]},{"name":"r","tools":["read"]}],"picks":{"a":{"profile":"p"}}}}}
++ open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:planned;c@y#0?-{}:planned]
+{"t":4,"by":"b","e":{"post":{"to":"ghost","body":"body"}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:planned;c@y#0?-{}:planned]
+{"t":5,"by":"a","e":{"note":{"text":"note"}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:planned;c@y#0?-{}:planned]
+{"t":6,"by":"b","e":{"fail":{}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:planned;c@y#0?-{}:planned]
+{"t":7,"by":"user","e":{"confirm":{"cast":{"a":"r","c":"r"}}}}
++ open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:cast(r);c@y#0?-{}:cast(r)]
+{"t":8,"by":"coordinator","e":{"spawn":{"seat":"a","profile":"r"}}}
++ open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:spawning(r);c@y#0?-{}:cast(r)]
+{"t":9,"by":"coordinator","e":{"spawn":{"seat":"c","profile":"r"}}}
++ open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:spawning(r);c@y#0?-{}:spawning(r)]
+{"t":10,"by":"user","e":{"confirm":{"cast":{}}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:spawning(r);c@y#0?-{}:spawning(r)]
+{"t":11,"by":"coordinator","e":{"spawn":{"seat":"a","profile":"q"}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:spawning(r);c@y#0?-{}:spawning(r)]
+{"t":12,"by":"user","e":{"fail":{}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:spawning(r);c@y#0?-{}:spawning(r)]
+{"t":13,"by":"user","e":{"confirm":{"cast":{"c":"r"}}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:spawning(r);c@y#0?-{}:spawning(r)]
+{"t":14,"by":"a","e":{"note":{"text":"note"}}}
++ open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:spawning(r)]
+{"t":15,"by":"coordinator","e":{"cancel":{"seat":"b"}}}
+- open posts=0 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:spawning(r)]
+{"t":16,"by":"user","e":{"post":{"to":"coordinator","body":"body"}}}
++ open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:spawning(r)]
+{"t":17,"by":"c","e":{"note":{"text":"note"}}}
++ open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:active(r)]
+{"t":18,"by":"a","e":{"note":{"text":"note"}}}
++ open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:active(r)]
+{"t":19,"by":"coordinator","e":{"spawn":{"seat":"c","profile":"q"}}}
+- open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:active(r)]
+{"t":20,"by":"coordinator","e":{"spawn":{"seat":"b","profile":"q"}}}
+- open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:active(r)]
+{"t":21,"by":"c","e":{"close":{}}}
+- open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@y#0?-{}:active(r)]
+{"t":22,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["edit"]},{"name":"c","thread":"x","task":"task","needs":[]}]}}}
++ open posts=1 threads=x,y profiles=p,q,r [a@y#0?p{read}:active(r);c@x#0?-{}:active(r)]
+{"t":23,"by":"a","e":{"post":{"to":"c","body":"body"}}}
++ open posts=2 threads=x,y profiles=p,q,r [a@y#1?p{read}:active(r);c@x#0?-{}:active(r)]
+{"t":24,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["edit"]},{"name":"b","thread":"x","task":"task","needs":["read"]},{"name":"c","thread":"x","task":"task","needs":["read"]}]}}}
++ open posts=2 threads=x,y profiles=p,q,r [a@y#1?p{read}:active(r);b@x#0?-{read}:planned;c@x#0?-{}:active(r)]
+{"t":25,"by":"c","e":{"post":{"to":"user","body":"body"}}}
++ open posts=3 threads=x,y profiles=p,q,r [a@y#1?p{read}:active(r);b@x#0?-{read}:planned;c@x#1?-{}:active(r)]
+{"t":26,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"b","thread":"y","task":"task","needs":[]},{"name":"c","thread":"z","task":"task","needs":[]}]}}}
+- open posts=3 threads=x,y profiles=p,q,r [a@y#1?p{read}:active(r);b@x#0?-{read}:planned;c@x#1?-{}:active(r)]
+{"t":27,"by":"coordinator","e":{"post":{"to":"a","body":"body"}}}
++ open posts=4 threads=x,y profiles=p,q,r [a@y#1?p{read}:active(r);b@x#0?-{read}:planned;c@x#1?-{}:active(r)]
+{"t":28,"by":"coordinator","e":{"cancel":{"seat":"a"}}}
++ open posts=4 threads=x,y profiles=p,q,r [a@y#1?p{read}:cancelled(r);b@x#0?-{read}:planned;c@x#1?-{}:active(r)]
+{"t":29,"by":"coordinator","e":{"cancel":{"seat":"c"}}}
++ open posts=4 threads=x,y profiles=p,q,r [a@y#1?p{read}:cancelled(r);b@x#0?-{read}:planned;c@x#1?-{}:cancelled(r)]
+{"t":30,"by":"b","e":{"fail":{}}}
+- open posts=4 threads=x,y profiles=p,q,r [a@y#1?p{read}:cancelled(r);b@x#0?-{read}:planned;c@x#1?-{}:cancelled(r)]
+{"t":31,"by":"user","e":{"confirm":{"cast":{"b":"q"}}}}
++ open posts=4 threads=x,y profiles=p,q,r [a@y#1?p{read}:cancelled(r);b@x#0?-{read}:cast(q);c@x#1?-{}:cancelled(r)]
+{"t":32,"by":"coordinator","e":{"offer":{"profiles":[{"name":"r","tools":[]},{"name":"q","tools":["edit","read"]},{"name":"p"}],"picks":{"b":{"profile":"q"}}}}}
++ open posts=4 threads=x,y profiles=r,q,p [a@y#1?p{read}:cancelled(r);b@x#0?q{read}:cast(q);c@x#1?-{}:cancelled(r)]
+{"t":33,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"b","thread":"x","task":"task","needs":["edit"]}]}}}
++ open posts=4 threads=x,y profiles=r,q,p [b@x#0?q{edit}:cast(q);a@y#1?p{read}:cancelled(r);c@x#1?-{}:cancelled(r)]
+{"t":34,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"c","thread":"x","task":"task","needs":[]},{"name":"b","thread":"x","task":"task","needs":[]},{"name":"a","thread":"y","task":"task","needs":["edit"]}]}}}
++ open posts=4 threads=x,y profiles=r,q,p [c@x#1?-{}:cancelled(r);b@x#0?q{}:cast(q);a@y#1?p{read}:cancelled(r)]
+{"t":35,"by":"coordinator","e":{"offer":{"profiles":[{"name":"p"},{"name":"r","tools":["read"]}],"picks":{}}}}
++ open posts=4 threads=x,y profiles=p,r [c@x#1?-{}:cancelled(r);b@x#0?q{}:cast(q);a@y#1?p{read}:cancelled(r)]
+{"t":36,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"y","title":"y"}],"seats":[{"name":"c","thread":"x","task":"task","needs":[]},{"name":"b","thread":"x","task":"task","needs":["edit"]},{"name":"a","thread":"y","task":"task","needs":["edit"]}]}}}
+- open posts=4 threads=x,y profiles=p,r [c@x#1?-{}:cancelled(r);b@x#0?q{}:cast(q);a@y#1?p{read}:cancelled(r)]
+{"t":37,"by":"coordinator","e":{"post":{"to":"a","body":"body"}}}
++ open posts=5 threads=x,y profiles=p,r [c@x#1?-{}:cancelled(r);b@x#0?q{}:cast(q);a@y#1?p{read}:cancelled(r)]
+{"t":38,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":[]},{"name":"b","thread":"z","task":"task","needs":[]}]}}}
+- open posts=5 threads=x,y profiles=p,r [c@x#1?-{}:cancelled(r);b@x#0?q{}:cast(q);a@y#1?p{read}:cancelled(r)]
+{"t":39,"by":"c","e":{"fail":{}}}
+- open posts=5 threads=x,y profiles=p,r [c@x#1?-{}:cancelled(r);b@x#0?q{}:cast(q);a@y#1?p{read}:cancelled(r)]
+{"t":40,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["edit"]},{"name":"b","thread":"y","task":"task","needs":["edit"]},{"name":"c","thread":"x","task":"task","needs":["read"]}]}}}
++ open posts=5 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:planned;c@x#1?-{}:cancelled(r)]
+{"t":41,"by":"user","e":{"confirm":{"cast":{"a":"p","b":"p"}}}}
+- open posts=5 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:planned;c@x#1?-{}:cancelled(r)]
+{"t":42,"by":"coordinator","e":{"spawn":{"seat":"c","profile":"p"}}}
+- open posts=5 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:planned;c@x#1?-{}:cancelled(r)]
+{"t":43,"by":"user","e":{"confirm":{"cast":{}}}}
+- open posts=5 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:planned;c@x#1?-{}:cancelled(r)]
+{"t":44,"by":"user","e":{"confirm":{"cast":{"b":"p"}}}}
++ open posts=5 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:cast(p);c@x#1?-{}:cancelled(r)]
+{"t":45,"by":"user","e":{"post":{"to":"user","body":"body"}}}
++ open posts=6 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:cast(p);c@x#1?-{}:cancelled(r)]
+{"t":46,"by":"coordinator","e":{"spawn":{"seat":"b","profile":"p"}}}
++ open posts=6 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:spawning(p);c@x#1?-{}:cancelled(r)]
+{"t":47,"by":"b","e":{"done":{}}}
++ open posts=6 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);b@y#0?-{edit}:done(p);c@x#1?-{}:cancelled(r)]
+{"t":48,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["edit","read"]},{"name":"c","thread":"y","task":"task","needs":[]}]}}}
++ open posts=6 threads=x,y profiles=p,r [a@y#1?p{read}:cancelled(r);c@y#1?-{}:cancelled(r);b@y#0?-{edit}:done(p)]
+{"t":49,"by":"coordinator","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"b","thread":"x","task":"task","needs":[]}]}}}
++ open posts=6 threads=x,y profiles=p,r [b@x#0?-{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?-{}:cancelled(r)]
+{"t":50,"by":"coordinator","e":{"done":{}}}
+- open posts=6 threads=x,y profiles=p,r [b@x#0?-{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?-{}:cancelled(r)]
+{"t":51,"by":"coordinator","e":{"offer":{"profiles":[{"name":"p"},{"name":"q","tools":["edit"]},{"name":"r","tools":[]}],"picks":{"b":{"profile":"q"},"c":{"profile":"q"}}}}}
++ open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":52,"by":"coordinator","e":{"spawn":{"seat":"b","profile":"q"}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":53,"by":"user","e":{"confirm":{"cast":{}}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":54,"by":"ghost","e":{"fail":{}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":55,"by":"coordinator","e":{"spawn":{"seat":"b","profile":"r"}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":56,"by":"ghost","e":{"offer":{"profiles":[{"name":"p"},{"name":"q","tools":["edit"]},{"name":"r","tools":["read"]}],"picks":{"b":{"profile":"p"},"c":{"profile":"p"}}}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":57,"by":"b","e":{"close":{}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":58,"by":"a","e":{"close":{}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":59,"by":"coordinator","e":{"spawn":{"seat":"a","profile":"p"}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":60,"by":"coordinator","e":{"spawn":{"seat":"a","profile":"p"}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":61,"by":"coordinator","e":{"spawn":{"seat":"b","profile":"q"}}}
+- open posts=6 threads=x,y profiles=p,q,r [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":62,"by":"coordinator","e":{"offer":{"profiles":[{"name":"p"}],"picks":{}}}}
++ open posts=6 threads=x,y profiles=p [b@x#0?q{edit}:done(p);a@y#1?p{read}:cancelled(r);c@y#1?q{}:cancelled(r)]
+{"t":63,"by":"user","e":{"close":{}}}
++ closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":64,"by":"user","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":[]},{"name":"b","thread":"x","task":"task","needs":["edit","read"]},{"name":"c","thread":"y","task":"task","needs":[]}]}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":65,"by":"a","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":66,"by":"coordinator","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":67,"by":"c","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"}],"seats":[{"name":"a","thread":"x","task":"task","needs":["edit","read"]},{"name":"b","thread":"x","task":"task","needs":["edit","read"]},{"name":"c","thread":"x","task":"task","needs":["read"]}]}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":68,"by":"user","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":69,"by":"user","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":70,"by":"user","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":["edit"]},{"name":"b","thread":"y","task":"task","needs":["read"]}]}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":71,"by":"coordinator","e":{"close":{}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":72,"by":"user","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":73,"by":"b","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":74,"by":"a","e":{"note":{"text":"note"}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":75,"by":"user","e":{"close":{}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":76,"by":"user","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"b","thread":"x","task":"task","needs":["edit","read"]},{"name":"c","thread":"y","task":"task","needs":["edit"]}]}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":77,"by":"a","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"c","thread":"x","task":"task","needs":[]},{"name":"b","thread":"x","task":"task","needs":[]},{"name":"a","thread":"y","task":"task","needs":["edit"]}]}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":78,"by":"coordinator","e":{"close":{}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
+{"t":79,"by":"a","e":{"plan":{"goal":{"title":"goal"},"threads":[{"id":"x","title":"x"},{"id":"y","title":"y"}],"seats":[{"name":"a","thread":"y","task":"task","needs":[]},{"name":"b","thread":"x","task":"task","needs":[]},{"name":"c","thread":"x","task":"task","needs":["edit"]}]}}}
+- closed posts=6 threads=x,y [b@x#0:done(p);a@y#1:cancelled(r);c@y#1:cancelled(r)]
