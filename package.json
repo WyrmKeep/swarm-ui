@@ -1,0 +1,14 @@
+{
+	"name": "swarm-ui",
+	"version": "0.1.0",
+	"description": "A swarm panel for omp, drawn natively by Tern: one tape, folded.",
+	"license": "MIT",
+	"repository": "github:WyrmKeep/swarm-ui",
+	"type": "module",
+	"omp": {
+		"extensions": ["./omp/extension.ts"]
+	},
+	"scripts": {
+		"test": "bun test omp"
+	}
+}

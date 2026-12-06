@@ -1,0 +1,32 @@
+export const COORDINATOR = "coordinator";
+export const USER = "user";
+export const POST_LIMIT = 12000;
+
+export type Line = { t: number; by: string; e: Record<string, unknown> };
+
+const line = (by: string, e: Record<string, unknown>, t = Date.now()): Line => ({ t, by, e });
+
+export const clip = (text: string, limit = POST_LIMIT): string =>
+	text.length > limit ? `${text.slice(0, limit)}\n\n[cut at ${limit} characters]` : text;
+
+export const headline = (text: string): string =>
+	text
+		.split("\n")
+		.map(row => row.trim())
+		.find(row => row.length > 0) ?? "";
+
+export const note = (seat: string, text: string, t?: number): Line => line(seat, { note: { text } }, t);
+
+export const post = (from: string, to: string, body: string, t?: number): Line =>
+	line(from, { post: { to, body: clip(body) } }, t);
+
+export const done = (seat: string, summary: string, t?: number): Line =>
+	line(seat, { done: { summary: headline(summary) } }, t);
+
+export const fail = (seat: string, error: string, t?: number): Line =>
+	line(seat, { fail: { error: clip(error) } }, t);
+
+export const cancel = (seat: string, reason: string, t?: number): Line =>
+	line(COORDINATOR, { cancel: { seat, reason } }, t);
+
+export const encode = (entry: Line): string => `${JSON.stringify(entry)}\n`;
