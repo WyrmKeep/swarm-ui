@@ -157,7 +157,7 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
         .map_err(fault)?;
     let mut blobs = Blobs::new();
     let mut reported = "";
-    let mut shown: Option<String> = None;
+    let mut shown: (Option<String>, Option<String>) = (None, None);
     session.write_raw(HIDE_CARET).map_err(fault)?;
     loop {
         app.still = args.has("still") || session.caps().reduce_motion;
@@ -179,15 +179,13 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
         session
             .render(surface, page::view(&app, &blobs))
             .map_err(fault)?;
-        let anchor = (app.lens == Lens::Board)
-            .then(|| page::anchor(&app))
-            .flatten();
-        if let Some(id) = anchor.as_deref().filter(|id| shown.as_deref() != Some(*id)) {
+        let sought = (page::anchor(&app), app.unfolded.clone());
+        if let Some(id) = sought.0.as_deref().filter(|_| sought != shown) {
             session
                 .reveal(surface, id, RevealAt::Nearest)
                 .map_err(fault)?;
         }
-        shown = anchor;
+        shown = sought;
         loop {
             let wait = app.wake_in(Instant::now());
             match session.next(wait).map_err(fault)? {
