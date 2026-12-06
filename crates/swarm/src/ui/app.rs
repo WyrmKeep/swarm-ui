@@ -87,7 +87,7 @@ pub enum Head {
 pub enum Source {
     Nothing,
     Tape { path: PathBuf, follow: Follow },
-    Demo,
+    Demo { over: Option<PathBuf> },
 }
 
 #[derive(Default)]
@@ -119,6 +119,7 @@ pub struct App {
     pub still: bool,
     pub wall: Ms,
     pub roaming: bool,
+    pub tall: bool,
     index: Vec<Beat>,
     indexed: usize,
     scanned: usize,
@@ -147,6 +148,7 @@ impl App {
             still,
             wall: store::now(),
             roaming: false,
+            tall: false,
             index: Vec::new(),
             indexed: 0,
             scanned: 0,
@@ -160,7 +162,7 @@ impl App {
     pub fn load(&mut self) -> bool {
         let read = match &mut self.source {
             Source::Tape { follow, .. } => follow.read(&mut self.reel).unwrap_or(0),
-            Source::Nothing | Source::Demo => 0,
+            Source::Nothing | Source::Demo { .. } => 0,
         };
         self.reindex();
         read > 0
@@ -244,7 +246,7 @@ impl App {
 
     pub fn now(&self) -> Ms {
         match self.head {
-            Head::Live if !matches!(self.source, Source::Demo) => self.wall,
+            Head::Live if !matches!(self.source, Source::Demo { .. }) => self.wall,
             _ => self
                 .shown()
                 .iter()
@@ -256,6 +258,10 @@ impl App {
 
     pub fn phase(&self) -> Phase {
         self.swarm().phase(self.now(), self.limit)
+    }
+
+    pub fn live_phase(&self) -> Phase {
+        self.reel.live().phase(self.wall, self.limit)
     }
 
     pub fn current(&self) -> Option<(&Beat, &Line)> {
@@ -430,7 +436,7 @@ impl App {
             return false;
         }
         let next = self.beat() + 1;
-        if next >= self.index.len() && !matches!(self.source, Source::Demo) {
+        if next >= self.index.len() && !matches!(self.source, Source::Demo { .. }) {
             self.go_live();
         } else if next > self.index.len() {
             self.play = None;
@@ -444,11 +450,11 @@ impl App {
     pub fn wake_in(&self, now: Instant) -> Option<Duration> {
         let play = self.play.map(|due| due.saturating_duration_since(now));
         let stall = self
+            .reel
             .live()
-            .then(|| self.swarm().next_change(self.wall, self.limit))
-            .flatten()
+            .next_change(self.wall, self.limit)
             .map(|due| Duration::from_millis(due.saturating_sub(self.wall)));
-        let poll = (self.roaming && !matches!(self.source, Source::Demo)).then_some(POLL);
+        let poll = self.roaming.then_some(POLL);
         [play, stall, poll].into_iter().flatten().min()
     }
 
@@ -461,7 +467,7 @@ impl App {
         let verdict = match &mut self.source {
             Source::Tape { path, follow } => store::claim(path, &line)
                 .and_then(|(_, verdict)| follow.read(&mut self.reel).map(|_| Some(verdict))),
-            Source::Demo | Source::Nothing => {
+            Source::Demo { .. } | Source::Nothing => {
                 self.reel.feed(&line.to_bytes());
                 Ok(self.reel.rows().last().map(|row| row.verdict))
             }
@@ -608,15 +614,17 @@ impl App {
         self.load();
     }
 
-    pub fn tape(&self) -> Option<&std::path::Path> {
+    pub fn seen(&self) -> Option<&std::path::Path> {
         match &self.source {
             Source::Tape { path, .. } => Some(path),
-            Source::Nothing | Source::Demo => None,
+            Source::Demo { over } => over.as_deref(),
+            Source::Nothing => None,
         }
     }
 
     pub fn start_demo(&mut self) {
-        self.attach(Source::Demo);
+        let over = self.seen().map(std::path::Path::to_path_buf);
+        self.attach(Source::Demo { over });
         let mut bytes = Vec::new();
         for line in super::demo::tape(store::now()) {
             line.write(&mut bytes);

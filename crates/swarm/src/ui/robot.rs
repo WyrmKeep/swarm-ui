@@ -3,6 +3,7 @@ use tern_sdk::ui::Tone;
 
 pub const CSS: &str = include_str!("robot.css");
 pub const SHEET: &str = "swarm";
+pub const SCREEN: &str = "swarm.screen";
 pub const STILL: &str = "still";
 pub const TICKS: [&str; 2] = ["a", "b"];
 

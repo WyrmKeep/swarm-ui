@@ -32,6 +32,7 @@ const SHOW_CARET: &[u8] = b"\x1b[?25h";
 const SINK_APC: u32 = 1 << 20;
 const SINK_CREDITS: u32 = 1 << 20;
 const SINK_COLS: u32 = 160;
+const ROOMY_ROWS: u16 = 36;
 
 fn fault(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -63,15 +64,40 @@ fn follow(path: PathBuf, waker: Option<&Waker>, watching: &Arc<AtomicU64>) -> So
     Source::Tape { path, follow }
 }
 
+fn tall() -> bool {
+    let mut size = libc::winsize {
+        ws_row: 0,
+        ws_col: 0,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let read = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &raw mut size) };
+    read == 0 && size.ws_row >= ROOMY_ROWS
+}
+
+fn heed_pointers(waker: Option<&Waker>) {
+    let watch = store::pointers().and_then(|dir| Watch::new(&dir));
+    let (Some(waker), Ok(mut watch)) = (waker.cloned(), watch) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        loop {
+            if watch.wait(app::POLL) {
+                waker.wake();
+            }
+        }
+    });
+}
+
 fn roam(app: &mut App, waker: Option<&Waker>, watching: &Arc<AtomicU64>) -> bool {
-    if !app.roaming || matches!(app.source, Source::Demo) {
+    if !app.roaming {
         return false;
     }
     let found = std::env::current_dir()
         .ok()
         .and_then(|here| store::pointed(&here));
     match found {
-        Some(path) if app.tape() != Some(path.as_path()) => {
+        Some(path) if app.seen() != Some(path.as_path()) => {
             app.attach(follow(path, waker, watching));
             true
         }
@@ -80,8 +106,7 @@ fn roam(app: &mut App, waker: Option<&Waker>, watching: &Arc<AtomicU64>) -> bool
 }
 
 fn standing(app: &App) -> &'static str {
-    match app.phase() {
-        _ if !app.live() => "idle",
+    match app.live_phase() {
         Phase::Preflight => "blocked",
         Phase::Planning | Phase::Spawning | Phase::Active => "working",
         Phase::Empty | Phase::Stalled | Phase::Error | Phase::Complete => "idle",
@@ -116,6 +141,7 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
     } else {
         app.roaming = true;
         roam(&mut app, waker.as_ref(), &watching);
+        heed_pointers(waker.as_ref());
     }
     let surface = session
         .open(
@@ -135,6 +161,7 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
     session.write_raw(HIDE_CARET).map_err(fault)?;
     loop {
         app.still = args.has("still") || session.caps().reduce_motion;
+        app.tall = tall();
         let state = standing(&app);
         if state != reported {
             session
@@ -165,12 +192,23 @@ pub fn run(args: &Args) -> Result<ExitCode, String> {
             let wait = app.wake_in(Instant::now());
             match session.next(wait).map_err(fault)? {
                 None => {
-                    let before = (app.reel.len(), app.beat(), app.phase(), app.play.is_some());
+                    let seen = |app: &App| {
+                        (
+                            app.reel.len(),
+                            app.beat(),
+                            app.phase(),
+                            app.live_phase(),
+                            app.play.is_some(),
+                            app.tall,
+                        )
+                    };
+                    let before = seen(&app);
                     app.wall = store::now();
                     let moved = roam(&mut app, waker.as_ref(), &watching);
                     app.load();
                     app.tick(Instant::now());
-                    let after = (app.reel.len(), app.beat(), app.phase(), app.play.is_some());
+                    app.tall = tall();
+                    let after = seen(&app);
                     if !moved && before == after {
                         continue;
                     }
@@ -219,9 +257,10 @@ impl Terminal for Sink {
 }
 
 fn loaded(bytes: &[u8], lens: Lens) -> App {
-    let mut app = App::new(Source::Demo, text::STALL_AFTER, true);
+    let mut app = App::new(Source::Demo { over: None }, text::STALL_AFTER, true);
     app.feed(bytes);
     app.lens = lens;
+    app.tall = true;
     app
 }
 

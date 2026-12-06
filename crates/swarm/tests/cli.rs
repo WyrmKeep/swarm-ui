@@ -11,6 +11,15 @@ const PROFILES: &str =
 const ONLY_NEW: &str = r#""profiles":[{"name":"new","tools":["read"]}]"#;
 const REJECTED: i32 = 2;
 const HANG: Duration = Duration::from_secs(4);
+const AGENT_MARKS: [&str; 7] = [
+    "AGENT",
+    "AI_AGENT",
+    "CLAUDECODE",
+    "GEMINI_CLI",
+    "CURSOR_AGENT",
+    "CODEX_SANDBOX",
+    "OPENCODE",
+];
 
 struct Bench {
     home: PathBuf,
@@ -34,6 +43,9 @@ impl Bench {
             .env("SWARM_HOME", &self.home)
             .env("HOME", &self.home)
             .env_remove("SWARM_TAPE");
+        for mark in AGENT_MARKS {
+            command.env_remove(mark);
+        }
         command
     }
 
@@ -201,4 +213,53 @@ fn a_swarm_closed_after_only_failures_is_not_open() {
     assert_eq!(status["phase"], "error");
     assert_eq!(status["open"], false);
     assert_eq!(bench.code(&["spawn", "s2", "old"]), REJECTED);
+}
+
+#[test]
+fn the_task_opens_the_tape_and_its_plan_fills_that_tape() {
+    let bench = Bench::new("ask");
+    let asked = PathBuf::from(
+        bench
+            .ok(
+                &["plan", "--new", "--goal", "Check the command line by hand"],
+                "",
+            )
+            .trim(),
+    );
+    let status = bench.status();
+    assert_eq!(status["phase"], "planning");
+    assert_eq!(status["goal"]["title"], "Check the command line by hand");
+    assert_eq!(bench.opened(), asked);
+    let status = bench.status();
+    assert_eq!(status["goal"]["title"], "Check the command line");
+    assert_eq!(status["tally"]["seats"], 2);
+    assert_eq!(bench.code(&["plan", "--goal", "Only a new title"]), 1);
+    assert_eq!(bench.status()["tally"]["seats"], 2);
+    assert_ne!(bench.opened(), asked);
+}
+
+#[test]
+fn an_agents_shell_cannot_confirm_the_cast() {
+    let bench = Bench::new("agent");
+    bench.opened();
+    bench.ok(
+        &["offer"],
+        &format!(r#"{{{PROFILES},"picks":{{"s1":{{"profile":"old"}}}}}}"#),
+    );
+    for mark in AGENT_MARKS {
+        let refused = bench
+            .command(&["confirm", "--all"])
+            .env(mark, "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("swarm");
+        assert_eq!(refused.status.code(), Some(REJECTED), "{mark}");
+        assert!(
+            String::from_utf8_lossy(&refused.stderr).contains(mark),
+            "{mark}"
+        );
+    }
+    assert_eq!(bench.status()["seats"][0]["stage"], "planned");
+    bench.ok(&["confirm", "--all"], "");
+    assert_eq!(bench.status()["seats"][0]["stage"], "cast");
 }
