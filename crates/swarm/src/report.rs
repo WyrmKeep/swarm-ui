@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use swarm_tape::{Actor, Ended, Event, Line, Ms, Phase, Reel, Row, SeatView, Swarm, Usage};
 
-use crate::cmd::Args;
+use crate::cmd::{self, Args};
 use crate::{store, text};
 
 const GIST_CHARS: usize = 120;
@@ -13,7 +13,6 @@ const NOTHING: &str = "-";
 const MIN_FENCE: usize = 3;
 const MILLIS: Ms = 1000;
 const TENTHS: Ms = 10;
-const NO_TAPE: &str = "no tape here: `swarm plan --new < plan.json` opens one";
 const NO_SWARM: &str = "the tape holds no swarm yet";
 const NONE_REPORTED: &str = "none reported";
 
@@ -24,7 +23,7 @@ pub struct Note<'a> {
 }
 
 pub fn load(args: &Args) -> Result<Reel, String> {
-    let tape = store::resolve(args.flag("tape")).ok_or_else(|| NO_TAPE.to_owned())?;
+    let tape = cmd::tape(args)?;
     let reel = store::load(&tape).map_err(|error| format!("{}: {error}", tape.display()))?;
     if matches!(reel.live(), Swarm::Empty) {
         return Err(NO_SWARM.to_owned());

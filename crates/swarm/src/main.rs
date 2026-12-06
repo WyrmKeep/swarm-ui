@@ -1,8 +1,12 @@
 mod bench;
+mod brief;
+mod check;
 mod cmd;
+mod history;
 mod otel;
 mod profiles;
 mod report;
+mod resume;
 mod store;
 mod text;
 mod ui;
