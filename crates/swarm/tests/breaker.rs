@@ -396,6 +396,9 @@ fn one_process_per_seat_however_many_race_for_it() {
         thread: "x".into(),
         task: "work".into(),
         needs: Vec::new(),
+        after: Vec::new(),
+        owns: Vec::new(),
+        check: String::new(),
     };
     let setup = [
         (
@@ -427,6 +430,7 @@ fn one_process_per_seat_however_many_race_for_it() {
                     .iter()
                     .map(|name| ((*name).to_owned(), "swift".to_owned()))
                     .collect(),
+                budget: None,
             },
         ),
     ];

@@ -683,7 +683,7 @@ fn what(line: &Line) -> (String, Option<&str>) {
             ),
             None,
         ),
-        Event::Confirm { cast } => (
+        Event::Confirm { cast, .. } => (
             format!(
                 "{} confirmed {}",
                 line.by,
@@ -699,8 +699,8 @@ fn what(line: &Line) -> (String, Option<&str>) {
             profile,
             model,
         } => (format!("{seat} started on {profile} ({model})"), None),
-        Event::Done { summary } => (format!("{} is done", line.by), Some(summary.as_str())),
-        Event::Fail { error } => (format!("{} failed", line.by), Some(error.as_str())),
+        Event::Done { summary, .. } => (format!("{} is done", line.by), Some(summary.as_str())),
+        Event::Fail { error, .. } => (format!("{} failed", line.by), Some(error.as_str())),
         Event::Cancel { seat, reason } => (
             format!("{} cancelled {seat}", line.by),
             Some(reason.as_str()),
@@ -710,6 +710,7 @@ fn what(line: &Line) -> (String, Option<&str>) {
             Some(outcome.as_str()),
         ),
         Event::Note { text, .. } => (format!("{}: {text}", line.by), None),
+        Event::Decide { key, text } => (format!("{} decided {key}", line.by), Some(text.as_str())),
     }
 }
 

@@ -96,7 +96,10 @@ pub enum Event {
     Plan(Plan),
     Offer(Offer),
     Confirm {
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         cast: BTreeMap<String, String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        budget: Option<u64>,
     },
     Spawn {
         seat: String,
@@ -108,18 +111,30 @@ pub enum Event {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<Usage>,
     },
     Post {
         to: Actor,
         body: String,
     },
+    Decide {
+        key: String,
+        text: String,
+    },
     Done {
         #[serde(default)]
         summary: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check: Option<Checked>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<Usage>,
     },
     Fail {
         #[serde(default)]
         error: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage: Option<Usage>,
     },
     Cancel {
         seat: String,
@@ -141,6 +156,7 @@ impl Event {
             Self::Spawn { .. } => "spawn",
             Self::Note { .. } => "note",
             Self::Post { .. } => "post",
+            Self::Decide { .. } => "decide",
             Self::Done { .. } => "done",
             Self::Fail { .. } => "fail",
             Self::Cancel { .. } => "cancel",
@@ -151,6 +167,57 @@ impl Event {
     pub fn beats(&self) -> bool {
         !matches!(self, Self::Note { .. })
     }
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn zero(count: &u64) -> bool {
+    *count == 0
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Usage {
+    #[serde(default, skip_serializing_if = "zero")]
+    pub input: u64,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub output: u64,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub cache_read: u64,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub cache_write: u64,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub micros: u64,
+}
+
+impl Usage {
+    pub fn tokens(&self) -> u64 {
+        self.input
+            .saturating_add(self.output)
+            .saturating_add(self.cache_read)
+            .saturating_add(self.cache_write)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Checked {
+    pub exit: i32,
+    #[serde(default, skip_serializing_if = "zero")]
+    pub ms: Ms,
+}
+
+impl Checked {
+    pub fn passed(&self) -> bool {
+        self.exit == 0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Typical {
+    pub micros: u64,
+    #[serde(default)]
+    pub seats: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,6 +245,12 @@ pub struct SeatSpec {
     pub task: String,
     #[serde(default)]
     pub needs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub owns: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub check: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +273,8 @@ pub struct Profile {
     pub tools: Option<Vec<String>>,
     #[serde(default)]
     pub about: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typical: Option<Typical>,
 }
 
 impl Profile {
@@ -239,6 +314,10 @@ pub enum PlanFault {
     DuplicateSeat,
     UnknownThread,
     Strands,
+    BadPath,
+    UnknownAfter,
+    Loops,
+    Collides,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +336,10 @@ pub enum Why {
     WrongProfile,
     NotLive,
     Ended,
+    Waits,
+    Spent,
+    Unchecked,
+    BadKey,
 }
 
 impl fmt::Display for Why {
@@ -278,6 +361,16 @@ impl fmt::Display for Why {
             Self::Plan(PlanFault::Strands) => {
                 "the plan drops the thread of a seat that has already started"
             }
+            Self::Plan(PlanFault::BadPath) => {
+                "an owned path is not a plain relative path: no leading /, no . or .. part"
+            }
+            Self::Plan(PlanFault::UnknownAfter) => {
+                "a seat waits for a seat the plan does not have"
+            }
+            Self::Plan(PlanFault::Loops) => "seats wait for each other in a circle",
+            Self::Plan(PlanFault::Collides) => {
+                "two seats own the same path and neither waits for the other: give one `after` the other, or split the paths"
+            }
             Self::Nothing => "the event names nothing to change",
             Self::UnknownSeat => "no such seat in the plan",
             Self::UnknownProfile => "no such profile in the offer",
@@ -288,11 +381,38 @@ impl fmt::Display for Why {
             Self::WrongProfile => "the user confirmed a different profile for this seat",
             Self::NotLive => "the seat is not running",
             Self::Ended => "the seat has already ended",
+            Self::Waits => "the seat waits for a seat that has not finished",
+            Self::Spent => "the swarm has spent its budget; only the user can raise it",
+            Self::Unchecked => {
+                "the seat has a check, and this result does not carry a passing run of it"
+            }
+            Self::BadKey => "a decision key is 1 to 32 of A-Z a-z 0-9 _ -",
         })
     }
 }
 
-fn named(name: &str) -> bool {
+pub fn parts(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/').filter(|part| !part.is_empty())
+}
+
+fn plain(path: &str) -> bool {
+    !path.starts_with('/')
+        && parts(path).next().is_some()
+        && parts(path).all(|part| part != "." && part != "..")
+}
+
+pub fn overlap(one: &str, other: &str) -> bool {
+    let (mut one, mut other) = (parts(one), parts(other));
+    loop {
+        match (one.next(), other.next()) {
+            (Some(left), Some(right)) if left == right => {}
+            (Some(_), Some(_)) => return false,
+            _ => return true,
+        }
+    }
+}
+
+pub fn named(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= NAME_LIMIT
         && name
@@ -326,6 +446,9 @@ impl Plan {
             }
             if !self.threads.iter().any(|thread| thread.id == seat.thread) {
                 return fault(PlanFault::UnknownThread);
+            }
+            if !seat.owns.iter().all(|path| plain(path)) {
+                return fault(PlanFault::BadPath);
             }
         }
         Ok(())

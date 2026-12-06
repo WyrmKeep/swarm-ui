@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::event::{
-    Actor, Event, Goal, Line, Ms, Offer, Pick, Plan, PlanFault, Profile, SeatSpec, Thread, Why,
+    Actor, Checked, Event, Goal, Line, Ms, Offer, Pick, Plan, PlanFault, Profile, SeatSpec, Thread,
+    Usage, Why, named, overlap,
 };
 
 pub const CLOSED: &str = "closed";
@@ -15,9 +16,19 @@ pub struct Run {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ended {
-    Done { run: Run, summary: String },
-    Failed { run: Run, error: String },
-    Cancelled { run: Option<Run>, reason: String },
+    Done {
+        run: Run,
+        summary: String,
+        check: Option<Checked>,
+    },
+    Failed {
+        run: Run,
+        error: String,
+    },
+    Cancelled {
+        run: Option<Run>,
+        reason: String,
+    },
 }
 
 impl Ended {
@@ -26,6 +37,10 @@ impl Ended {
             Self::Done { run, .. } | Self::Failed { run, .. } => Some(run),
             Self::Cancelled { run, .. } => run.as_ref(),
         }
+    }
+
+    pub fn done(&self) -> bool {
+        matches!(self, Self::Done { .. })
     }
 }
 
@@ -49,6 +64,10 @@ impl Life {
 
     pub fn ended(&self) -> bool {
         matches!(self, Self::Ended { .. })
+    }
+
+    pub fn done(&self) -> bool {
+        matches!(self, Self::Ended { how, .. } if how.done())
     }
 
     pub fn run(&self) -> Option<&Run> {
@@ -86,8 +105,12 @@ pub struct Seat {
     pub thread: String,
     pub task: String,
     pub needs: Vec<String>,
+    pub after: Vec<String>,
+    pub owns: Vec<String>,
+    pub check: String,
     pub pick: Option<Pick>,
     pub said: u32,
+    pub usage: Usage,
     pub life: Life,
 }
 
@@ -98,8 +121,12 @@ impl Seat {
             thread: spec.thread.clone(),
             task: spec.task.clone(),
             needs: spec.needs.clone(),
+            after: spec.after.clone(),
+            owns: spec.owns.clone(),
+            check: spec.check.clone(),
             pick: None,
             said: 0,
+            usage: Usage::default(),
             life: Life::Planned,
         }
     }
@@ -111,6 +138,9 @@ impl Seat {
             return self;
         }
         self.needs.clone_from(&spec.needs);
+        self.after.clone_from(&spec.after);
+        self.owns.clone_from(&spec.owns);
+        self.check.clone_from(&spec.check);
         let covers = |profile: &str| {
             profiles
                 .iter()
@@ -131,6 +161,63 @@ impl Seat {
         }
         self
     }
+
+    pub fn collides(&self, other: &Self) -> bool {
+        self.owns
+            .iter()
+            .any(|mine| other.owns.iter().any(|theirs| overlap(mine, theirs)))
+    }
+
+    fn follows(&self, other: &Self) -> bool {
+        self.after.contains(&other.name)
+    }
+}
+
+fn fits(seats: &[Seat]) -> Result<(), Why> {
+    let fault = |fault| Err(Why::Plan(fault));
+    let place = |name: &String| seats.iter().position(|seat| &seat.name == name);
+    if seats
+        .iter()
+        .flat_map(|seat| &seat.after)
+        .any(|name| place(name).is_none())
+    {
+        return fault(PlanFault::UnknownAfter);
+    }
+    let mut free = vec![false; seats.len()];
+    loop {
+        let mut grew = false;
+        for (at, seat) in seats.iter().enumerate() {
+            let ready = seat
+                .after
+                .iter()
+                .all(|name| place(name).is_some_and(|dep| free[dep]));
+            if ready && !free[at] {
+                free[at] = true;
+                grew = true;
+            }
+        }
+        if !grew {
+            break;
+        }
+    }
+    if free.contains(&false) {
+        return fault(PlanFault::Loops);
+    }
+    for (at, seat) in seats.iter().enumerate() {
+        if seat.life.ended() {
+            continue;
+        }
+        let apart = |other: &Seat| {
+            other.life.ended()
+                || !seat.collides(other)
+                || seat.follows(other)
+                || other.follows(seat)
+        };
+        if !seats[..at].iter().all(apart) {
+            return fault(PlanFault::Collides);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,9 +225,21 @@ pub struct Settled {
     pub name: String,
     pub thread: String,
     pub task: String,
+    pub after: Vec<String>,
+    pub owns: Vec<String>,
+    pub check: String,
     pub said: u32,
+    pub usage: Usage,
     pub at: Ms,
     pub how: Ended,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Decision {
+    pub key: String,
+    pub by: Actor,
+    pub text: String,
+    pub at: Ms,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,6 +248,9 @@ pub struct Open {
     pub threads: Vec<Thread>,
     pub seats: Vec<Seat>,
     pub profiles: Vec<Profile>,
+    pub decisions: Vec<Decision>,
+    pub budget: u64,
+    pub lead: Usage,
     pub opened: Ms,
     pub heard: Ms,
     pub led: Ms,
@@ -160,6 +262,9 @@ pub struct Closed {
     pub goal: Goal,
     pub threads: Vec<Thread>,
     pub seats: Vec<Settled>,
+    pub decisions: Vec<Decision>,
+    pub budget: u64,
+    pub lead: Usage,
     pub opened: Ms,
     pub closed: Ms,
     pub outcome: String,
@@ -183,7 +288,7 @@ impl Swarm {
                     return Err(Why::Actor);
                 }
                 plan.check()?;
-                *self = Self::Open(Open::begin(plan, line.t));
+                *self = Self::Open(Open::begin(plan, line.t)?);
                 Ok(())
             }
             (Self::Empty, _) => Err(Why::NotOpen),
@@ -211,17 +316,22 @@ impl Swarm {
 }
 
 impl Open {
-    fn begin(plan: &Plan, at: Ms) -> Self {
-        Self {
+    fn begin(plan: &Plan, at: Ms) -> Result<Self, Why> {
+        let seats: Vec<Seat> = plan.seats.iter().map(Seat::planned).collect();
+        fits(&seats)?;
+        Ok(Self {
             goal: plan.goal.clone(),
             threads: plan.threads.clone(),
-            seats: plan.seats.iter().map(Seat::planned).collect(),
+            seats,
             profiles: Vec::new(),
+            decisions: Vec::new(),
+            budget: 0,
+            lead: Usage::default(),
             opened: at,
             heard: at,
             led: at,
             posts: 0,
-        }
+        })
     }
 
     fn close(self, at: Ms, outcome: &str) -> Closed {
@@ -238,12 +348,19 @@ impl Open {
                         name: seat.name,
                         thread: seat.thread,
                         task: seat.task,
+                        after: seat.after,
+                        owns: seat.owns,
+                        check: seat.check,
                         said: seat.said,
+                        usage: seat.usage,
                         at: ended,
                         how,
                     }
                 })
                 .collect(),
+            decisions: self.decisions,
+            budget: self.budget,
+            lead: self.lead,
             opened: self.opened,
             closed: at,
             outcome: outcome.to_owned(),
@@ -251,12 +368,22 @@ impl Open {
         }
     }
 
+    pub fn spent(&self) -> u64 {
+        self.seats.iter().fold(self.lead.micros, |sum, seat| {
+            sum.saturating_add(seat.usage.micros)
+        })
+    }
+
+    pub fn broke(&self) -> bool {
+        self.budget > 0 && self.spent() >= self.budget
+    }
+
     fn apply(&mut self, line: &Line) -> Result<(), Why> {
         let at = line.t.max(self.heard);
         match (&line.by, &line.e) {
             (Actor::Coordinator, Event::Plan(plan)) => self.replan(plan)?,
             (Actor::Coordinator, Event::Offer(offer)) => self.offer(offer)?,
-            (Actor::User, Event::Confirm { cast }) => self.confirm(cast)?,
+            (Actor::User, Event::Confirm { cast, budget }) => self.confirm(cast, *budget)?,
             (
                 Actor::Coordinator,
                 Event::Spawn {
@@ -265,19 +392,29 @@ impl Open {
                     model,
                 },
             ) => self.spawn(seat, profile, model, at)?,
-            (Actor::Seat(name), Event::Note { text, .. }) => self.note(name, text, at)?,
-            (by, Event::Post { to, .. }) => self.post(by, to, at)?,
-            (Actor::Seat(name), Event::Done { summary }) => {
-                self.end(name, at, |run| Ended::Done {
-                    run,
-                    summary: summary.clone(),
-                })?
+            (Actor::Seat(name), Event::Note { text, usage, .. }) => {
+                self.note(name, text, *usage, at)?;
             }
-            (Actor::Seat(name), Event::Fail { error }) => {
-                self.end(name, at, |run| Ended::Failed {
+            (Actor::Coordinator, Event::Note { usage, .. }) => {
+                if let Some(usage) = usage {
+                    self.lead = *usage;
+                }
+            }
+            (by, Event::Post { to, .. }) => self.post(by, to, at)?,
+            (by, Event::Decide { key, text }) => self.decide(by, key, text, at)?,
+            (
+                Actor::Seat(name),
+                Event::Done {
+                    summary,
+                    check,
+                    usage,
+                },
+            ) => self.done(name, summary, *check, *usage, at)?,
+            (Actor::Seat(name), Event::Fail { error, usage }) => {
+                self.end(name, at, *usage, |run| Ended::Failed {
                     run,
                     error: error.clone(),
-                })?
+                })?;
             }
             (Actor::User | Actor::Coordinator, Event::Cancel { seat, reason }) => {
                 self.cancel(seat, reason, at)?;
@@ -312,6 +449,10 @@ impl Open {
             .ok_or(Why::UnknownProfile)
     }
 
+    fn finished(&self, name: &str) -> bool {
+        self.seat(name).is_ok_and(|seat| seat.life.done())
+    }
+
     fn replan(&mut self, plan: &Plan) -> Result<(), Why> {
         plan.check()?;
         let stranded = self.seats.iter().any(|seat| {
@@ -325,10 +466,7 @@ impl Open {
         if stranded {
             return Err(Why::Plan(PlanFault::Strands));
         }
-        let mut old: Vec<Option<Seat>> = std::mem::take(&mut self.seats)
-            .into_iter()
-            .map(Some)
-            .collect();
+        let mut old: Vec<Option<Seat>> = self.seats.iter().cloned().map(Some).collect();
         let mut seats = Vec::with_capacity(plan.seats.len() + old.len());
         for spec in &plan.seats {
             let was = old
@@ -341,6 +479,7 @@ impl Open {
             });
         }
         seats.extend(old.into_iter().flatten().filter(|seat| seat.life.started()));
+        fits(&seats)?;
         self.goal.clone_from(&plan.goal);
         self.threads.clone_from(&plan.threads);
         self.seats = seats;
@@ -376,8 +515,8 @@ impl Open {
         Ok(())
     }
 
-    fn confirm(&mut self, cast: &BTreeMap<String, String>) -> Result<(), Why> {
-        if cast.is_empty() {
+    fn confirm(&mut self, cast: &BTreeMap<String, String>, budget: Option<u64>) -> Result<(), Why> {
+        if cast.is_empty() && budget.is_none() {
             return Err(Why::Nothing);
         }
         for (name, profile) in cast {
@@ -396,27 +535,35 @@ impl Open {
                 };
             }
         }
+        if let Some(budget) = budget {
+            self.budget = budget;
+        }
         Ok(())
     }
 
     fn spawn(&mut self, name: &str, profile: &str, model: &str, at: Ms) -> Result<(), Why> {
-        let seat = self.seat_mut(name)?;
+        let seat = self.seat(name)?;
         match &seat.life {
-            Life::Planned => Err(Why::NotCast),
-            Life::Cast { profile: cast } if cast != profile => Err(Why::WrongProfile),
-            Life::Cast { .. } => {
-                seat.life = Life::Spawning {
-                    run: Run {
-                        profile: profile.to_owned(),
-                        model: model.to_owned(),
-                        at,
-                    },
-                };
-                Ok(())
-            }
-            Life::Spawning { .. } | Life::Active { .. } => Err(Why::Started),
-            Life::Ended { .. } => Err(Why::Ended),
+            Life::Planned => return Err(Why::NotCast),
+            Life::Cast { profile: cast } if cast != profile => return Err(Why::WrongProfile),
+            Life::Cast { .. } => {}
+            Life::Spawning { .. } | Life::Active { .. } => return Err(Why::Started),
+            Life::Ended { .. } => return Err(Why::Ended),
         }
+        if !seat.after.iter().all(|dep| self.finished(dep)) {
+            return Err(Why::Waits);
+        }
+        if self.broke() {
+            return Err(Why::Spent);
+        }
+        self.seat_mut(name)?.life = Life::Spawning {
+            run: Run {
+                profile: profile.to_owned(),
+                model: model.to_owned(),
+                at,
+            },
+        };
+        Ok(())
     }
 
     fn wake(seat: &mut Seat, at: Ms, doing: Option<&str>) -> Result<(), Why> {
@@ -446,8 +593,13 @@ impl Open {
         }
     }
 
-    fn note(&mut self, name: &str, text: &str, at: Ms) -> Result<(), Why> {
-        Self::wake(self.seat_mut(name)?, at, Some(text))
+    fn note(&mut self, name: &str, text: &str, usage: Option<Usage>, at: Ms) -> Result<(), Why> {
+        let seat = self.seat_mut(name)?;
+        Self::wake(seat, at, Some(text))?;
+        if let Some(usage) = usage {
+            seat.usage = usage;
+        }
+        Ok(())
     }
 
     fn post(&mut self, by: &Actor, to: &Actor, at: Ms) -> Result<(), Why> {
@@ -463,11 +615,63 @@ impl Open {
         Ok(())
     }
 
-    fn end(&mut self, name: &str, at: Ms, how: impl FnOnce(Run) -> Ended) -> Result<(), Why> {
+    fn decide(&mut self, by: &Actor, key: &str, text: &str, at: Ms) -> Result<(), Why> {
+        if !named(key) {
+            return Err(Why::BadKey);
+        }
+        if text.trim().is_empty() {
+            return Err(Why::Nothing);
+        }
+        if let Actor::Seat(name) = by {
+            Self::wake(self.seat_mut(name)?, at, None)?;
+        }
+        let decision = Decision {
+            key: key.to_owned(),
+            by: by.clone(),
+            text: text.to_owned(),
+            at,
+        };
+        match self.decisions.iter_mut().find(|known| known.key == key) {
+            Some(known) => *known = decision,
+            None => self.decisions.push(decision),
+        }
+        Ok(())
+    }
+
+    fn done(
+        &mut self,
+        name: &str,
+        summary: &str,
+        check: Option<Checked>,
+        usage: Option<Usage>,
+        at: Ms,
+    ) -> Result<(), Why> {
+        let seat = self.seat(name)?;
+        let proved = check.is_some_and(|check| check.passed());
+        if seat.life.live() && !seat.check.is_empty() && !proved {
+            return Err(Why::Unchecked);
+        }
+        self.end(name, at, usage, |run| Ended::Done {
+            run,
+            summary: summary.to_owned(),
+            check,
+        })
+    }
+
+    fn end(
+        &mut self,
+        name: &str,
+        at: Ms,
+        usage: Option<Usage>,
+        how: impl FnOnce(Run) -> Ended,
+    ) -> Result<(), Why> {
         let seat = self.seat_mut(name)?;
         match std::mem::replace(&mut seat.life, Life::Planned) {
             Life::Spawning { run } | Life::Active { run, .. } => {
                 seat.life = Life::Ended { at, how: how(run) };
+                if let Some(usage) = usage {
+                    seat.usage = usage;
+                }
                 Ok(())
             }
             other => {

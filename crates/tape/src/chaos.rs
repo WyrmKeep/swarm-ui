@@ -1,13 +1,29 @@
 use std::collections::BTreeMap;
 
-use crate::event::{Actor, Event, Goal, Line, Ms, Offer, Pick, Plan, Profile, SeatSpec, Thread};
+use crate::event::{
+    Actor, Checked, Event, Goal, Line, Ms, Offer, Pick, Plan, Profile, SeatSpec, Thread, Usage,
+    overlap,
+};
 use crate::fold::{Life, Swarm};
 
 pub const SEATS: [&str; 5] = ["ada", "bo", "cy", "dee", "eli"];
 pub const THREADS: [&str; 3] = ["x", "y", "z"];
 pub const PROFILES: [&str; 3] = ["swift", "careful", "reader"];
 pub const GHOST: &str = "ghost";
+pub const PATHS: [&str; 6] = [
+    "src/",
+    "src/lexer.rs",
+    "src/parser/",
+    "src/parser/errors.rs",
+    "docs/guide.md",
+    "tests/",
+];
+pub const KEYS: [&str; 3] = ["token-span", "error-shape", "bad key"];
 const TOOLS: [&str; 3] = ["read", "edit", "web_search"];
+const BAD_PATHS: [&str; 3] = ["/etc/passwd", "../outside", "src/./here"];
+const CHECK: &str = "cargo test";
+const COST: usize = 40;
+const BUDGETS: [u64; 4] = [0, 60, 120, 400];
 
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
@@ -44,18 +60,21 @@ pub fn profiles() -> Vec<Profile> {
             model: "lab/swift-1".into(),
             tools: None,
             about: "Fast general worker.".into(),
+            typical: None,
         },
         Profile {
             name: "careful".into(),
             model: "lab/careful-2".into(),
             tools: Some(TOOLS.iter().map(|tool| (*tool).to_owned()).collect()),
             about: "Slow and exact.".into(),
+            typical: None,
         },
         Profile {
             name: "reader".into(),
             model: "lab/reader-1".into(),
             tools: Some(vec!["read".into()]),
             about: "Read-only.".into(),
+            typical: None,
         },
     ]
 }
@@ -82,6 +101,52 @@ impl Chaos {
         }
     }
 
+    fn usage(&mut self) -> Option<Usage> {
+        self.rng.chance(45).then(|| Usage {
+            input: 900,
+            output: 120,
+            cache_read: 0,
+            cache_write: 0,
+            micros: self.rng.below(COST) as u64,
+        })
+    }
+
+    fn after(&mut self, earlier: &[SeatSpec]) -> Vec<String> {
+        if self.rng.chance(3) {
+            return vec![self.any_seat()];
+        }
+        if earlier.is_empty() || !self.rng.chance(30) {
+            return Vec::new();
+        }
+        vec![self.rng.pick(earlier).name.clone()]
+    }
+
+    fn owns(&mut self, after: &[String], earlier: &[SeatSpec]) -> Vec<String> {
+        if self.rng.chance(2) {
+            return vec![(*self.rng.pick(&BAD_PATHS)).to_owned()];
+        }
+        if !self.rng.chance(45) {
+            return Vec::new();
+        }
+        let clash = self.rng.chance(5);
+        let taken = |path: &str| {
+            earlier
+                .iter()
+                .filter(|seen| !after.contains(&seen.name))
+                .flat_map(|seen| &seen.owns)
+                .any(|theirs| overlap(path, theirs))
+        };
+        let open: Vec<&str> = PATHS
+            .iter()
+            .copied()
+            .filter(|path| clash || !taken(path))
+            .collect();
+        if open.is_empty() {
+            return Vec::new();
+        }
+        vec![(*self.rng.pick(&open)).to_owned()]
+    }
+
     fn plan(&mut self) -> Plan {
         let threads = 1 + self.rng.below(THREADS.len());
         let mut specs: Vec<SeatSpec> = Vec::new();
@@ -91,6 +156,8 @@ impl Chaos {
             } else {
                 &THREADS[..threads]
             };
+            let after = self.after(&specs);
+            let owns = self.owns(&after, &specs);
             let seat = SeatSpec {
                 name: (*self.rng.pick(&SEATS)).to_owned(),
                 thread: (*self.rng.pick(pool)).to_owned(),
@@ -99,6 +166,13 @@ impl Chaos {
                     vec!["edit".into()]
                 } else {
                     Vec::new()
+                },
+                after,
+                owns,
+                check: if self.rng.chance(30) {
+                    CHECK.into()
+                } else {
+                    String::new()
                 },
             };
             if self.rng.chance(3) || !specs.iter().any(|seen| seen.name == seat.name) {
@@ -142,9 +216,25 @@ impl Chaos {
         }
     }
 
+    fn decide(&mut self) -> Event {
+        Event::Decide {
+            key: (*self.rng.pick(&KEYS)).to_owned(),
+            text: if self.rng.chance(8) {
+                " ".into()
+            } else {
+                "Tokens carry a span.".into()
+            },
+        }
+    }
+
+    fn passed(&mut self, wanted: bool) -> Option<Checked> {
+        let exit = i32::from(!self.rng.chance(85));
+        (wanted || self.rng.chance(10)).then_some(Checked { exit, ms: 40 })
+    }
+
     fn wild(&mut self) -> (Actor, Event) {
         let by = self.any_actor();
-        let event = match self.rng.below(30) {
+        let event = match self.rng.below(34) {
             0..=2 => Event::Plan(self.plan()),
             3..=5 => Event::Offer(Offer {
                 profiles: profiles(),
@@ -158,6 +248,7 @@ impl Chaos {
             }),
             6..=8 => Event::Confirm {
                 cast: BTreeMap::from([(self.any_seat(), (*self.rng.pick(&PROFILES)).to_owned())]),
+                budget: None,
             },
             9..=11 => Event::Spawn {
                 seat: self.any_seat(),
@@ -167,6 +258,7 @@ impl Chaos {
             12..=15 => Event::Note {
                 text: "Reading the tests".into(),
                 tool: None,
+                usage: self.usage(),
             },
             16..=19 => Event::Post {
                 to: self.any_actor(),
@@ -174,13 +266,21 @@ impl Chaos {
             },
             20..=22 => Event::Done {
                 summary: "It works".into(),
+                check: self.passed(false),
+                usage: self.usage(),
             },
             23..=24 => Event::Fail {
                 error: "It broke".into(),
+                usage: self.usage(),
             },
             25..=28 => Event::Cancel {
                 seat: self.any_seat(),
                 reason: String::new(),
+            },
+            29..=31 => self.decide(),
+            32 => Event::Confirm {
+                cast: BTreeMap::new(),
+                budget: self.rng.chance(70).then(|| *self.rng.pick(&BUDGETS)),
             },
             _ if self.closes => Event::Close {
                 outcome: String::new(),
@@ -188,6 +288,7 @@ impl Chaos {
             _ => Event::Note {
                 text: "Still here".into(),
                 tool: None,
+                usage: None,
             },
         };
         (by, event)
@@ -209,6 +310,25 @@ impl Chaos {
                 Actor::Coordinator,
                 Event::Close {
                     outcome: "Done.".into(),
+                },
+            );
+        }
+        if open.broke() && self.rng.chance(35) {
+            return (
+                Actor::User,
+                Event::Confirm {
+                    cast: BTreeMap::new(),
+                    budget: Some(open.spent() + *self.rng.pick(&BUDGETS)),
+                },
+            );
+        }
+        if self.rng.chance(3) {
+            return (
+                Actor::Coordinator,
+                Event::Note {
+                    text: "Reviewing a result".into(),
+                    tool: Some("read".into()),
+                    usage: self.usage(),
                 },
             );
         }
@@ -259,6 +379,7 @@ impl Chaos {
                                 .map(|pick| (seat.name.clone(), pick.profile.clone()))
                         })
                         .collect(),
+                    budget: self.rng.chance(12).then(|| *self.rng.pick(&BUDGETS)),
                 },
             ),
             Life::Cast { .. } if !self.spawns => (
@@ -281,26 +402,29 @@ impl Chaos {
                 },
             ),
             Life::Spawning { .. } | Life::Active { .. } => match self.rng.below(30) {
-                0 => (
+                0..=1 => (
                     Actor::Seat(name),
                     Event::Done {
                         summary: "Passed.".into(),
-                    },
-                ),
-                1 => (
-                    Actor::Seat(name),
-                    Event::Fail {
-                        error: "Exit 1.".into(),
+                        check: self.passed(!seat.check.is_empty()),
+                        usage: self.usage(),
                     },
                 ),
                 2 => (
+                    Actor::Seat(name),
+                    Event::Fail {
+                        error: "Exit 1.".into(),
+                        usage: self.usage(),
+                    },
+                ),
+                3 => (
                     Actor::User,
                     Event::Cancel {
                         seat: name,
                         reason: "Not needed.".into(),
                     },
                 ),
-                3..=8 => (
+                4..=8 => (
                     Actor::Seat(name),
                     Event::Post {
                         to: Actor::Coordinator,
@@ -314,11 +438,13 @@ impl Chaos {
                         body: "Keep going.".into(),
                     },
                 ),
+                12 => (Actor::Seat(name), self.decide()),
                 _ => (
                     Actor::Seat(name),
                     Event::Note {
                         text: "Editing parser.rs".into(),
                         tool: None,
+                        usage: self.usage(),
                     },
                 ),
             },

@@ -531,7 +531,7 @@ impl App {
         if cast.is_empty() {
             return;
         }
-        self.write(Actor::User, Event::Confirm { cast });
+        self.write(Actor::User, Event::Confirm { cast, budget: None });
         self.draft.clear();
     }
 

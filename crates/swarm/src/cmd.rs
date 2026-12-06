@@ -262,7 +262,7 @@ fn confirm(args: &Args) -> Outcome {
             })
             .collect::<Result<_, _>>()?
     };
-    Ok(claim(args, Actor::User, Event::Confirm { cast })?.1)
+    Ok(claim(args, Actor::User, Event::Confirm { cast, budget: None })?.1)
 }
 
 fn cast_lines(swarm: &Swarm) -> String {
@@ -385,6 +385,7 @@ fn note(args: &Args) -> Outcome {
         e: Event::Note {
             text: words(args, 1)?.trim().to_owned(),
             tool: args.flag("tool").map(str::to_owned),
+            usage: None,
         },
     };
     store::append(&tape(args)?, &line).map_err(fault)?;
@@ -434,11 +435,21 @@ pub fn run(args: &Args) -> Outcome {
             claim(
                 args,
                 Actor::from(seat(0)?),
-                Event::Done { summary: body(1)? },
+                Event::Done {
+                    summary: body(1)?,
+                    check: None,
+                    usage: None,
+                },
             )?
             .1
         }
-        "fail" => claim(args, Actor::from(seat(0)?), Event::Fail { error: body(1)? })?.1,
+        "fail" => {
+            let event = Event::Fail {
+                error: body(1)?,
+                usage: None,
+            };
+            claim(args, Actor::from(seat(0)?), event)?.1
+        }
         "cancel" => {
             let event = Event::Cancel {
                 seat: seat(0)?,

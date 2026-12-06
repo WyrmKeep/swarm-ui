@@ -24,6 +24,7 @@ impl Script {
             Event::Note {
                 text: text.into(),
                 tool: Some(tool.into()),
+                usage: None,
             },
         );
     }
@@ -66,6 +67,9 @@ fn seat(name: &str, thread: &str, task: &str, needs: &[&str]) -> SeatSpec {
         thread: thread.into(),
         task: task.into(),
         needs: needs.iter().map(|need| (*need).to_owned()).collect(),
+        after: Vec::new(),
+        owns: Vec::new(),
+        check: String::new(),
     }
 }
 
@@ -75,6 +79,7 @@ fn profile(name: &str, model: &str, tools: Option<&[&str]>, about: &str) -> Prof
         model: model.into(),
         tools: tools.map(|tools| tools.iter().map(|tool| (*tool).to_owned()).collect()),
         about: about.into(),
+        typical: None,
     }
 }
 
@@ -193,6 +198,7 @@ fn confirm(cast: &[(&str, &str)]) -> Event {
             .iter()
             .map(|(seat, profile)| ((*seat).to_owned(), (*profile).to_owned()))
             .collect::<BTreeMap<_, _>>(),
+        budget: None,
     }
 }
 
@@ -278,6 +284,8 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "auditor",
         Event::Done {
             summary: "14 failure modes listed in notes/failures.md".into(),
+            check: None,
+            usage: None,
         },
     );
     s.spawn(5, "messages", "careful", "lab/ledger-3");
@@ -312,6 +320,8 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "lexer",
         Event::Done {
             summary: "Span on every token; 41 tests pass".into(),
+            check: None,
+            usage: None,
         },
     );
     s.post(
@@ -349,6 +359,8 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "fixtures",
         Event::Done {
             summary: "14 fixtures with golden errors".into(),
+            check: None,
+            usage: None,
         },
     );
     s.note(160, "messages", "bash", "Running cargo test parser");
@@ -363,6 +375,8 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "messages",
         Event::Done {
             summary: "14 messages rewritten, no panics on the error path".into(),
+            check: None,
+            usage: None,
         },
     );
     s.spawn(6, "verifier", "runner", "lab/sprint-1");
@@ -385,6 +399,7 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "verifier",
         Event::Fail {
             error: "fixture 7: caret is one column off after a multi-byte character".into(),
+            usage: None,
         },
     );
     s.say(34, "coordinator", plan(seats(true)));
@@ -425,6 +440,8 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "spans",
         Event::Done {
             summary: "Carets land on the right character; 14 of 14 pass".into(),
+            check: None,
+            usage: None,
         },
     );
     s.post(
