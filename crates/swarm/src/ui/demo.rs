@@ -398,7 +398,7 @@ pub fn tape(now: Ms) -> Vec<Line> {
         "coordinator",
         "lexer",
         "You own `src/lexer.rs`. Every token must carry its line and column. Do not touch the \
-         parser. Finish with `swarm done`; its check is `cargo test lexer`.",
+         parser. Your result counts only when `cargo test lexer` passes.",
     );
     s.meter(
         3,
