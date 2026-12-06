@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use swarm_tape::{Ended, Event, Line, Phase, SeatView, Stage, Swarm, ThreadState};
 use tern_sdk::ui::{
-    self, BadgeSpec, Bound, Column, Extent, MeterCell, Node, SelectOption, SparkCell, StatItem,
-    TableRow, Text, TextAlign, TextCell, Tone, View,
+    self, BadgeSpec, Bound, Column, Extent, MeterCell, Node, Noun, SelectOption, SparkCell,
+    SplitDir, StatItem, Stick, TableRow, Text, TextAlign, TextCell, Tone, View,
 };
 use tern_sdk::{nodes, spans};
 
@@ -19,6 +19,9 @@ const READING: Bound = Bound::w(Extent::Ch(66.0));
 const PREVIEW: usize = 280;
 const SEEK: &str = "seek";
 const FEED: &str = "feed";
+const PAGE: &str = "page";
+const SCREEN: Bound = Bound::h(Extent::Fraction(1.0));
+const SCREEN_KEY: &str = "screen";
 const CACHE_LIMIT: usize = 4096;
 
 fn muted(text: impl Into<String>) -> ui::Span {
@@ -91,24 +94,39 @@ pub fn view(app: &App, blobs: &Blobs) -> View<Msg> {
         main.push(stats(app).key("stats").into());
         main.push(tabs(app).into());
     }
-    main.push(match (swarm, app.lens) {
-        (Swarm::Empty, _) => nothing(app),
-        (_, Lens::Overview) => overview(app, phase),
-        (_, Lens::Board) => board(app),
-        (_, Lens::Members) => members(app),
-        (_, Lens::Tape) => tape(app),
-    });
+    match (swarm, app.lens) {
+        (Swarm::Empty, _) => main.push(nothing(app)),
+        (_, Lens::Overview) => main.push(overview(app, phase)),
+        (_, Lens::Board) => main.extend(board(app)),
+        (_, Lens::Members) => main.push(members(app)),
+        (_, Lens::Tape) => main.push(tape(app)),
+    }
     let mut dock: Vec<Node<Msg>> = Vec::new();
     if let Some(ask) = &app.ask {
         dock.push(confirm_strip(ask).into());
     } else if phase == Phase::Preflight && app.can_act() {
         dock.push(cast_strip(app).into());
+    } else if !app.live() && app.live_phase() == Phase::Preflight {
+        dock.push(waiting_strip(app).into());
     }
     if !matches!(swarm, Swarm::Empty) {
         dock.push(transport(app).into());
     }
     dock.push(legend(app, phase).into());
-    View::new().main(main).dock(dock)
+    let mut page = ui::col().key(PAGE).gap("lg").children(main);
+    if app.tall && app.lens == Lens::Board && !matches!(swarm, Swarm::Empty) {
+        page = page.min(SCREEN).max(SCREEN);
+    }
+    View::new()
+        .main(nodes![
+            ui::split()
+                .key(SCREEN_KEY)
+                .role(robot::SCREEN)
+                .dir(SplitDir::Col)
+                .grow(1.0)
+                .child(page)
+        ])
+        .dock(dock)
 }
 
 fn robot_node(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
@@ -149,8 +167,12 @@ fn head(app: &App, phase: Phase, blobs: &Blobs) -> Node<Msg> {
     let words = ui::col()
         .key("words")
         .gap("xs")
-        .child(ui::text(ui::span(title).style("title")).key("title"))
-        .child(ui::text(muted(line)).key("line"))
+        .child(
+            ui::text(ui::span(title).style("title"))
+                .key("title")
+                .lines(1_u32),
+        )
+        .child(ui::text(muted(line)).key("line").lines(1_u32))
         .child(
             ui::text(spans![
                 ui::span(text::phase_word(phase)).style(match phase_tone(phase) {
@@ -533,6 +555,24 @@ fn cast_strip(app: &App) -> ui::Card<Msg> {
         )
 }
 
+fn waiting_strip(app: &App) -> ui::Card<Msg> {
+    ui::card()
+        .key("cast")
+        .tone(Tone::Pending)
+        .head(format!(
+            "Live: {}",
+            text::headline(app.reel.live(), Phase::Preflight)
+        ))
+        .meta("Nothing spawns until you confirm")
+        .end(
+            ui::button("Go live")
+                .key("go")
+                .variant("primary")
+                .keys(["end"])
+                .on_click(Msg::Live),
+        )
+}
+
 fn threads(app: &App, phase: Phase) -> Node<Msg> {
     let swarm = app.swarm();
     let rolls = swarm.rolls();
@@ -593,12 +633,16 @@ fn threads(app: &App, phase: Phase) -> Node<Msg> {
             let mut facts = ui::kv().key("seats");
             for seat in swarm.seats().filter(|seat| seat.thread() == roll.thread.id) {
                 let quiet = seat.quiet(app.now(), app.limit);
+                let about = match seat.stage() {
+                    Stage::Active if !seat.doing().is_empty() => seat.doing(),
+                    _ => seat.task(),
+                };
                 facts = facts.item(
                     seat.name(),
                     spans![
                         ui::span(text::stage_word(seat.stage()))
                             .style(stage_style(seat.stage(), quiet)),
-                        muted(format!("  {}", seat.task())),
+                        muted(format!("  {about}")),
                     ],
                 );
             }
@@ -704,7 +748,7 @@ fn entry(beat: &Beat, line: &Line) -> Node<Msg> {
     )
 }
 
-fn board(app: &App) -> Node<Msg> {
+fn board(app: &App) -> [Node<Msg>; 2] {
     let rows = app.reel.rows();
     let picked: Option<usize> = app.selection(Lens::Board).and_then(|id| id.parse().ok());
     let (first, window) = app.board();
@@ -794,20 +838,24 @@ fn board(app: &App) -> Node<Msg> {
                 .tab("everything", "Everything")
                 .on_select(|id| Msg::Filter(id.to_owned())),
         );
-    ui::col()
-        .key("board")
-        .gap("sm")
-        .child(bar)
-        .child(ui::col().key(FEED).children(feed))
-        .into()
+    [
+        bar.into(),
+        ui::scroll()
+            .key(FEED)
+            .stick(Stick::End)
+            .noun(Noun::Forms("post".into(), "posts".into()))
+            .grow(1.0)
+            .basis(0.0)
+            .children(feed)
+            .into(),
+    ]
 }
 
 pub fn anchor(app: &App) -> Option<String> {
     let row: usize = app.selection(Lens::Board)?.parse().ok()?;
     let at = app.beats().iter().position(|beat| beat.row == row)?;
     Some(format!(
-        "main.{}.{FEED}.block{}.{row}",
-        Lens::Board.id(),
+        "main.{SCREEN_KEY}.{PAGE}.{FEED}.block{}.{row}",
         at / BLOCK
     ))
 }

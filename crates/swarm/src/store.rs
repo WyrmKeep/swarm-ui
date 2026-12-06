@@ -30,6 +30,7 @@ const SLUG_WORDS: usize = 6;
 const OWNER_ONLY_DIR: u32 = 0o700;
 const OWNER_ONLY_FILE: u32 = 0o600;
 const DRAIN: usize = 4096;
+const POINTERS: &str = "by-dir";
 
 fn key(dir: &Path) -> String {
     let hash = dir
@@ -43,7 +44,13 @@ fn key(dir: &Path) -> String {
 }
 
 fn pointer(dir: &Path) -> PathBuf {
-    home().join("by-dir").join(key(dir))
+    home().join(POINTERS).join(key(dir))
+}
+
+pub fn pointers() -> io::Result<PathBuf> {
+    let dir = home().join(POINTERS);
+    private_dir(&dir)?;
+    Ok(dir)
 }
 
 fn private_dir(dir: &Path) -> io::Result<()> {
