@@ -97,13 +97,13 @@ It returns when every seat has a profile the user confirmed and prints `seat<TAB
 
 ## 4. Start the seats
 
-Start each seat on exactly its confirmed profile, with the `task` tool: one item per seat, `name` is the seat's name, `agent` is its confirmed profile, `task` is the brief. Start together every seat that waits for nobody; start the others when the seats they are `after` are Done.
+Start each seat on exactly its confirmed profile, with the `task` tool: one item per seat, `name` is the seat's name, `agent` is its confirmed profile, `task` is the brief. Start together every seat that waits for nobody. Start each of the others when the seats it is `after` are Done: `swarm wait --for ready SEAT` returns at that moment. A finished worker's check may still be running when its result reaches you, so wait for the tape, not for the worker.
 
 Write each brief as if the seat knows nothing: what to deliver and in which file, what form the result takes, and what done means. omp adds the standing part itself: what the seat owns, what others own, its check, the results of the seats it is after, and every decision so far.
 
 If a spawn is blocked, the reason says why. Do not retry the same call:
 
-- **It waits for a seat that has not finished.** Start it when that seat is Done. If that seat failed or was cancelled, plan a new seat for its work and put the waiting seat `after` the new one.
+- **It waits for a seat that has not finished.** Run `swarm wait --for ready SEAT`, then start it. Exit 2 means a seat it waits for failed or was cancelled: plan a new seat for that work and put the waiting seat `after` the new one.
 - **The budget is spent.** Tell the user what was spent and what is left to do. They raise the budget in the panel; `swarm wait --for budget` returns when they have.
 - **Not cast, or another profile.** Use the profile `swarm status` shows.
 
