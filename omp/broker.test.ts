@@ -18,8 +18,9 @@ import {
 import { connect } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { type Broker, brokerRoot, isSeat, serve, socketPath } from "./broker";
-import { argv, BWRAP, type Cell, jailed, PROBE } from "./jail";
+import { type Broker, brokerRoot, isSeat, launcherPath, launchersIn, serve, socketPath } from "./broker";
+import { install } from "./disk";
+import { argv, BWRAP, type Cell, invocation, PROBE, script } from "./jail";
 
 const PRIVATE_DIRECTORY = 0o700;
 const OPEN_DIRECTORY = 0o755;
@@ -297,6 +298,31 @@ test("the socket's path follows from the tape and the seat's name alone", async 
 	expect(broker.socket).toBe(path);
 });
 
+test("the launcher sits beside the socket, named by the same tape and seat, and a name that is not a seat's makes none", async () => {
+	const path = launcherPath(root, tape, "s1");
+	expect(path).toBe(socketPath(root, tape, "s1").replace(/\.sock$/, ".jail"));
+	expect(path).not.toBe(launcherPath(root, tape, "s2"));
+	expect(path).not.toBe(launcherPath(root, join(scratch, "other.jsonl"), "s1"));
+	expect(() => launcherPath(root, tape, "../x")).toThrow("not a seat name");
+	const broker = await start("s1");
+	expect(broker.launcher).toBe(path);
+	writeFileSync(path, "#!/bin/sh\n");
+	broker.close();
+	expect(existsSync(path)).toBe(false);
+	expect(existsSync(broker.socket)).toBe(false);
+});
+
+test("launchers are found by their names in a command, and no other path is taken for one", () => {
+	const mine = launcherPath(root, tape, "s1");
+	const theirs = launcherPath(root, tape, "s2");
+	const stray = launcherPath(root, join(scratch, "other.jsonl"), "x".repeat(32));
+	expect(launchersIn(`'${mine}' 'cat ${theirs}'; ls ${stray}`, root)).toEqual([mine, theirs, stray]);
+	expect(launchersIn("ls /run/user/1/swarm-broker/short.jail", root)).toEqual([]);
+	expect(launchersIn(`ls ${root}/0123456789ab-s1.sock`, root)).toEqual([]);
+	expect(launchersIn(`ls ${root}0123456789ab-s1.jail ${root}/xyz456789abc-s1.jail`, root)).toEqual([]);
+	expect(launchersIn(mine, join(scratch, "elsewhere"))).toEqual([]);
+});
+
 test("a name that is not a seat's cannot make a path", () => {
 	for (const name of ["", "../escape", "a/b", "a.b", "x".repeat(33), "s 1", "s1\n"]) {
 		expect(isSeat(name)).toBe(false);
@@ -403,14 +429,12 @@ const brokered = async (where: Swarm, seat: string) => {
 };
 
 const cellOf = (where: Swarm, bench: { broker: Broker; sockets: string }): Cell => ({
-	seat: "s1",
-	cwd: where.project,
 	frozen: [realpathSync(where.home), where.tape],
 	others: [],
 	mine: [],
 	sockets: bench.sockets,
-	socket: bench.broker.socket,
 	hidden: [],
+	broker: { seat: "s1", socket: bench.broker.socket },
 });
 
 const refusals = async (run: (args: string[]) => Promise<Seen>, where: Swarm) => {
@@ -450,7 +474,8 @@ withBoth("inside the jail the tape is read-only and the swarm command still reco
 	const where = await opened("jailed");
 	const bench = await brokered(where, "s1");
 	const cell = cellOf(where, bench);
-	const inside = (command: string) => exec(["sh", "-c", jailed(command, cell)], where);
+	install(bench.broker.launcher, script(cell));
+	const inside = (command: string) => exec(["sh", "-c", invocation(bench.broker.launcher, command)], where);
 	const run = (args: string[]) => inside([SWARM, ...args].join(" "));
 	try {
 		const before = tapeLines(where.tape).length;
@@ -481,13 +506,18 @@ withBoth("a jailed swarm command cannot reach another seat's socket", async () =
 	const other = await serve(bench.sockets, where.tape, "s2", () => 0);
 	try {
 		const cell = cellOf(where, bench);
+		install(bench.broker.launcher, script(cell));
 		const forged = await exec(
-			["sh", "-c", jailed(`SWARM_BROKER=${other.socket} ${SWARM} post s2 coordinator hi`, cell)],
+			[
+				"sh",
+				"-c",
+				invocation(bench.broker.launcher, `SWARM_BROKER=${other.socket} ${SWARM} post s2 coordinator hi`),
+			],
 			where,
 		);
 		expect(forged.code).toBe(1);
 		expect(forged.err).toContain("No such file or directory");
-		expect(argv("true", cell)).not.toContain(other.socket);
+		expect(argv(cell)).not.toContain(other.socket);
 	} finally {
 		other.close();
 		bench.close();

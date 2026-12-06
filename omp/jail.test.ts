@@ -7,11 +7,13 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { install } from "./disk";
 import type { Holding } from "./guard";
 import {
 	argv,
@@ -19,15 +21,18 @@ import {
 	type Cell,
 	type Entry,
 	fits,
-	jailed,
+	invocation,
 	PROBE,
 	type Real,
+	script,
 	shares,
 	swarmHome,
 	ternSockets,
+	unwrap,
 } from "./jail";
 
 const EXECUTABLE = 0o755;
+const PRIVATE = 0o700;
 const WAIT_MS = 3000;
 const POLL_MS = 20;
 const LONG_COMMAND_BYTES = 100_000;
@@ -42,6 +47,7 @@ const tern = join(scratch, "tern");
 const shim = join(scratch, "shim");
 const tape = join(home, "tapes", "t.jsonl");
 const mine = join(run, "aaaa-s1.sock");
+const launcher = join(run, "aaaa-s1.jail");
 const theirs = join(run, "bbbb-s2.sock");
 const daemon = join(tern, "daemon.sock");
 const connector = join(scratch, "connect.ts");
@@ -79,14 +85,12 @@ afterAll(() => {
 });
 
 const cell = (over: Partial<Cell> = {}): Cell => ({
-	seat: "s1",
-	cwd: project,
 	frozen: [home],
 	others: [],
 	mine: [],
 	sockets: run,
-	socket: mine,
 	hidden: [],
+	broker: { seat: "s1", socket: mine },
 	...over,
 });
 
@@ -103,13 +107,22 @@ const probed = ((): string => {
 if (probed) console.log(`The tests that need bubblewrap are skipped: ${probed}`);
 const withBwrap = test.skipIf(probed !== "");
 
-const execute = (outer: string, command: string, input = "", path = process.env.PATH ?? "") =>
-	Bun.spawnSync([outer, "-c", command], { stdin: Buffer.from(input), env: { ...process.env, PATH: path } });
+const execute = (outer: string, command: string, input = "", path = process.env.PATH ?? "", where = project) =>
+	Bun.spawnSync([outer, "-c", command], {
+		stdin: Buffer.from(input),
+		cwd: where,
+		env: { ...process.env, PATH: path },
+	});
 
 const direct = (command: string, input = "") => execute("bash", command, input);
+const launched = (command: string, over: Partial<Cell> = {}) => {
+	install(launcher, script(cell(over)));
+	return invocation(launcher, command);
+};
 const shimmed = (outer: string, command: string, input = "") =>
-	execute(outer, jailed(command, cell()), input, `${shim}:${process.env.PATH}`);
-const caged = (command: string, over: Partial<Cell> = {}) => execute("sh", jailed(command, cell(over)));
+	execute(outer, launched(command), input, `${shim}:${process.env.PATH}`);
+const caged = (command: string, over: Partial<Cell> = {}, where = project) =>
+	execute("sh", launched(command, over), "", process.env.PATH ?? "", where);
 
 const NASTY = [
 	String.raw`printf '%s\n' "it's" 'say "hi"' '$HOME' "\$HOME" 'back\slash' "tab	tab"`,
@@ -142,6 +155,106 @@ for (const outer of ["sh", "bash"]) {
 	});
 }
 
+const LAUNCHER = "/run/user/1000/swarm-broker/0123456789ab-lexer.jail";
+const WRAPPER_BYTES = 200;
+
+test("the wrapper is the launcher and the command as one quoted word, nothing more", () => {
+	for (const command of NASTY) {
+		const wrapped = invocation(LAUNCHER, command);
+		expect(wrapped.startsWith(`'${LAUNCHER}' '`)).toBe(true);
+		expect(wrapped.endsWith("'")).toBe(true);
+		expect(wrapped).not.toContain("bwrap");
+		expect(Buffer.byteLength(wrapped) - Buffer.byteLength(command)).toBeLessThan(WRAPPER_BYTES);
+	}
+	expect(invocation(LAUNCHER, "echo hi")).toBe(`'${LAUNCHER}' 'echo hi'`);
+});
+
+test("the launcher holds every bubblewrap argument, quoted, and takes the command as its first argument", () => {
+	const text = script(cell({ others: ["/p/it's here"], hidden: ["/run/x.sock"] }));
+	const lines = text.split("\n");
+	expect(lines[0]).toBe("#!/bin/sh");
+	expect(lines).toHaveLength(3);
+	expect(lines[1].startsWith("exec 'bwrap' '--die-with-parent'")).toBe(true);
+	expect(lines[1].endsWith(` '--' 'bash' '-c' "$1"`)).toBe(true);
+	expect(lines[1]).toContain(`'--ro-bind-try' '/p/it'\\''s here' '/p/it'\\''s here'`);
+	expect(text).toBe(script(cell({ others: ["/p/it's here"], hidden: ["/run/x.sock"] })));
+	expect(text).not.toBe(script(cell({ others: ["/p/it's here"] })));
+});
+
+test("a wrapper is taken off once, twice or more, whatever the command holds", () => {
+	for (const command of NASTY) {
+		const once = invocation(LAUNCHER, command);
+		const twice = invocation(LAUNCHER, once);
+		const thrice = invocation(LAUNCHER, twice);
+		expect(unwrap(command, LAUNCHER)).toBe(command);
+		for (const wrapped of [once, twice, thrice]) expect(unwrap(wrapped, LAUNCHER)).toBe(command);
+	}
+});
+
+test("a command that is only like a wrapper is left as it is", () => {
+	const other = "/run/user/1000/swarm-broker/ffffffffffff-parser.jail";
+	const refused = [
+		"echo hi",
+		"",
+		`'${LAUNCHER}'`,
+		`'${LAUNCHER}' 'a' 'b'`,
+		`'${LAUNCHER}' 'a' && echo more`,
+		`'${LAUNCHER}' 'a'; echo more`,
+		`'${LAUNCHER}' 'a' | cat`,
+		`cd /x && '${LAUNCHER}' 'a'`,
+		`'${LAUNCHER}' "$(echo a)"`,
+		`'${LAUNCHER}' "$HOME"`,
+		`'${LAUNCHER}' 'unterminated`,
+		`'${LAUNCHER}' $HOME`,
+		`'${LAUNCHER}' *`,
+		`'${other}' 'a'`,
+		`${LAUNCHER}x 'a'`,
+		`'${LAUNCHER}' a \\`,
+	];
+	for (const command of refused) expect(unwrap(command, LAUNCHER)).toBe(command);
+});
+
+test("a copy of the wrapper that a model quotes by hand in another way is still read", () => {
+	const copies: [string, string][] = [
+		[`${LAUNCHER} 'echo hi'`, "echo hi"],
+		[`  '${LAUNCHER}'   'echo hi'  \n`, "echo hi"],
+		[`'${LAUNCHER}' "echo hi"`, "echo hi"],
+		[`'${LAUNCHER}' "say \\"hi\\" \\$HOME \\\\ \\\`x\\\`"`, 'say "hi" $HOME \\ `x`'],
+		[`"${LAUNCHER}" echo\\ hi`, "echo hi"],
+		[`'${LAUNCHER}' 'it'"'"'s'`, "it's"],
+		[`'${LAUNCHER}' 'it'\\''s'`, "it's"],
+		[`'${LAUNCHER}' 'a''b'`, "ab"],
+		[`'${LAUNCHER}' ''`, ""],
+		[`'${LAUNCHER}' 'one\ntwo'`, "one\ntwo"],
+		[`'${LAUNCHER}' "back\\slash"`, "back\\slash"],
+	];
+	for (const [copy, inner] of copies) expect({ copy, inner: unwrap(copy, LAUNCHER) }).toEqual({ copy, inner });
+});
+
+test("install writes a launcher only its owner can use, and leaves an unchanged one alone", () => {
+	const path = join(scratch, "installed.jail");
+	install(path, "#!/bin/sh\ntrue\n");
+	expect(statSync(path).mode & 0o777).toBe(PRIVATE);
+	expect(readFileSync(path, "utf8")).toBe("#!/bin/sh\ntrue\n");
+	const first = statSync(path).ino;
+	install(path, "#!/bin/sh\ntrue\n");
+	expect(statSync(path).ino).toBe(first);
+	install(path, "#!/bin/sh\nfalse\n");
+	expect(readFileSync(path, "utf8")).toBe("#!/bin/sh\nfalse\n");
+	expect(statSync(path).mode & 0o777).toBe(PRIVATE);
+	expect(readdirSync(scratch).filter(name => name.startsWith("installed.jail"))).toEqual(["installed.jail"]);
+});
+
+test("a launcher that is replaced while a command runs does not disturb the running one", async () => {
+	const path = join(scratch, "swap.jail");
+	install(path, "#!/bin/sh\necho first\nsleep 0.3\necho again\n");
+	const child = Bun.spawn([path], { stdout: "pipe" });
+	await Bun.sleep(100);
+	install(path, "#!/bin/sh\necho second\n");
+	expect(await new Response(child.stdout).text()).toBe("first\nagain\n");
+	expect(Bun.spawnSync([path]).stdout.toString()).toBe("second\n");
+});
+
 test("the command's own standard input reaches it", () => {
 	expect(shimmed("sh", "cat", "piped 'text'\n").stdout.toString()).toBe("piped 'text'\n");
 });
@@ -157,7 +270,6 @@ test("a command of a hundred kilobytes goes through, and one past the limit is s
 
 test("the command line holds every protection, in an order where later mounts win", () => {
 	const words = argv(
-		"echo hi",
 		cell({
 			frozen: ["/h", "/h/tapes/t.jsonl"],
 			others: ["/p/src/parser"],
@@ -182,19 +294,19 @@ test("the command line holds every protection, in an order where later mounts wi
 	expect(at("--ro-bind", "/dev/null", "/run/user/1/tern/daemon.sock")).toBeGreaterThan(-1);
 	expect(at("--setenv", "SWARM_BROKER", mine)).toBeGreaterThan(-1);
 	expect(at("--setenv", "SWARM_SEAT", "s1")).toBeGreaterThan(-1);
-	expect(at("--chdir", project)).toBeGreaterThan(-1);
-	expect(words.slice(-4)).toEqual(["--", "bash", "-c", "echo hi"]);
+	expect(words).not.toContain("--chdir");
+	expect(words.slice(-3)).toEqual(["--", "bash", "-c"]);
 });
 
 test("nothing is bound for paths the swarm does not hand out", () => {
-	const words = argv("true", cell());
+	const words = argv(cell());
 	expect(words).not.toContain("--ro-bind-try");
 	expect(words).not.toContain("--bind-try");
 	expect(words.filter(word => word === "/dev/null")).toEqual([]);
 });
 
 test("the probe asks bubblewrap for the same isolation the jail uses, and no more", () => {
-	const words = argv("true", cell());
+	const words = argv(cell());
 	expect(words.slice(1, 1 + PROBE.length - 1)).toEqual(PROBE.slice(0, -1));
 	expect(PROBE.at(-1)).toBe("true");
 });
@@ -359,7 +471,7 @@ withBwrap("a path another seat owns is read-only, and a place of this seat's ins
 withBwrap("the directory of broker sockets holds this seat's socket and no other", () => {
 	const said = caged(`ls ${run}; ${process.execPath} ${connector} ${mine}; ${process.execPath} ${connector} ${theirs}`);
 	expect(said.stdout.toString()).toBe("aaaa-s1.sock\nconnected\nENOENT\n");
-	expect(readdirSync(run).sort()).toEqual(["aaaa-s1.sock", "bbbb-s2.sock"]);
+	expect(readdirSync(run).sort()).toEqual(["aaaa-s1.jail", "aaaa-s1.sock", "bbbb-s2.sock"]);
 });
 
 withBwrap("Tern's sockets can be connected to outside the jail and not inside it", () => {
@@ -372,8 +484,27 @@ withBwrap("Tern's sockets can be connected to outside the jail and not inside it
 	expect(Bun.spawnSync([process.execPath, connector, daemon]).stdout.toString().trim()).toBe("connected");
 });
 
+test("a cell with no broker binds no socket and names no broker or seat", () => {
+	const words = argv(cell({ broker: undefined }));
+	expect(words).toContain("--tmpfs");
+	expect(words).not.toContain(mine);
+	expect(words).not.toContain("SWARM_BROKER");
+	expect(words).not.toContain("SWARM_SEAT");
+	expect(words).not.toContain("--bind");
+});
+
+withBwrap("a jail with no broker leaves the shell no socket to write the tape through, and still seals the rest", () => {
+	const said = caged(
+		`ls -A ${run}; echo "[$SWARM_BROKER][$SWARM_SEAT]"; echo x >> ${tape}; echo "exit $?"; echo ok > loose.txt`,
+		{ broker: undefined },
+	);
+	expect(said.stdout.toString()).toBe("[][]\nexit 1\n");
+	expect(readFileSync(tape, "utf8")).toBe("first\n");
+	expect(readFileSync(join(project, "loose.txt"), "utf8")).toBe("ok\n");
+});
+
 withBwrap("the jail sets the broker and the seat, and keeps the working directory", () => {
-	const said = caged("echo $SWARM_BROKER $SWARM_SEAT; pwd -P", { cwd: join(project, "src") });
+	const said = caged("echo $SWARM_BROKER $SWARM_SEAT; pwd -P", {}, join(project, "src"));
 	expect(said.stdout.toString()).toBe(`${mine} s1\n${join(project, "src")}\n`);
 });
 
@@ -410,7 +541,7 @@ const until = async (check: () => boolean) => {
 
 withBwrap("everything in the jail ends when bubblewrap's parent does", async () => {
 	const marker = `sleep\u0000${SLEEP_SECONDS}.${process.pid}${Date.now() % 1000}`;
-	const child = Bun.spawn(argv(`sleep ${marker.slice("sleep\u0000".length)} & echo started; wait`, cell()), {
+	const child = Bun.spawn([...argv(cell()), `sleep ${marker.slice("sleep\u0000".length)} & echo started; wait`], {
 		stdout: "pipe",
 		stderr: "ignore",
 	});

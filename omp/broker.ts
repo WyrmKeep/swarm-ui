@@ -7,9 +7,15 @@ import { encode, type Line } from "./lines";
 
 export type Append = (bytes: Buffer) => number;
 export type Reply = { ok: true; end: number } | { ok: false; error: string };
-export type Broker = { seat: string; socket: string; close: () => void };
+export type Broker = { seat: string; socket: string; launcher: string; close: () => void };
 
-const SEAT = /^[A-Za-z0-9_-]{1,32}$/;
+const SEAT_NAME = "[A-Za-z0-9_-]{1,32}";
+const SEAT = new RegExp(`^${SEAT_NAME}$`);
+const SOCKET_SUFFIX = ".sock";
+const LAUNCHER_SUFFIX = ".jail";
+const STRANGER_SUFFIX = ".stranger";
+const WORKER_SUFFIX = ".worker";
+const REGEXP_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 const DIRECTORY = "swarm-broker";
 const PRIVATE_DIRECTORY = 0o700;
 const KEY_CHARACTERS = 12;
@@ -34,10 +40,27 @@ export const isSeat = (name: string): boolean => SEAT.test(name);
 export const brokerRoot = (env: Record<string, string | undefined>): string =>
 	env.XDG_RUNTIME_DIR ? join(env.XDG_RUNTIME_DIR, DIRECTORY) : join(tmpdir(), `${DIRECTORY}-${userInfo().uid}`);
 
-export const socketPath = (root: string, tape: string, seat: string): string => {
+const digest = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, KEY_CHARACTERS);
+
+const named = (root: string, tape: string, seat: string, suffix: string): string => {
 	if (!isSeat(seat)) throw new Error(`\`${seat}\` is not a seat name.`);
-	const key = createHash("sha256").update(tape).digest("hex").slice(0, KEY_CHARACTERS);
-	return join(root, `${key}-${seat}.sock`);
+	return join(root, `${digest(tape)}-${seat}${suffix}`);
+};
+
+export const socketPath = (root: string, tape: string, seat: string): string => named(root, tape, seat, SOCKET_SUFFIX);
+
+export const launcherPath = (root: string, tape: string, seat: string): string =>
+	named(root, tape, seat, LAUNCHER_SUFFIX);
+
+export const strangerPath = (root: string, tape: string): string => join(root, `${digest(tape)}${STRANGER_SUFFIX}`);
+
+export const recordPath = (root: string, tape: string, worker: string): string =>
+	join(root, `${digest(tape)}-${digest(worker)}${WORKER_SUFFIX}`);
+
+export const launchersIn = (text: string, root: string): string[] => {
+	const escaped = root.replace(REGEXP_SPECIALS, "\\$&");
+	const launcher = new RegExp(`${escaped}/[0-9a-f]{${KEY_CHARACTERS}}-${SEAT_NAME}\\${LAUNCHER_SUFFIX}`, "g");
+	return text.match(launcher) ?? [];
 };
 
 export const answer = (raw: string, tape: string, seat: string, append: Append): Reply => {
@@ -93,7 +116,7 @@ const meet = (client: Socket, waiting: Set<Socket>, reply: (raw: string) => Repl
 	});
 };
 
-const privateRoot = (root: string) => {
+export const prepare = (root: string) => {
 	mkdirSync(root, { recursive: true, mode: PRIVATE_DIRECTORY });
 	const found = lstatSync(root);
 	if (!found.isDirectory() || found.uid !== userInfo().uid)
@@ -102,8 +125,9 @@ const privateRoot = (root: string) => {
 };
 
 export const serve = async (root: string, tape: string, seat: string, append: Append): Promise<Broker> => {
-	privateRoot(root);
+	prepare(root);
 	const socket = socketPath(root, tape, seat);
+	const launcher = launcherPath(root, tape, seat);
 	rmSync(socket, { force: true });
 	const waiting = new Set<Socket>();
 	const server = createServer(client => meet(client, waiting, raw => answer(raw, tape, seat, append)));
@@ -112,12 +136,13 @@ export const serve = async (root: string, tape: string, seat: string, append: Ap
 		for (const client of waiting) client.destroy();
 		waiting.clear();
 		rmSync(socket, { force: true });
+		rmSync(launcher, { force: true });
 	};
 	const { promise, resolve, reject } = Promise.withResolvers<Broker>();
 	server.on("error", error => {
 		close();
 		reject(error);
 	});
-	server.listen(socket, () => resolve({ seat, socket, close }));
+	server.listen(socket, () => resolve({ seat, socket, launcher, close }));
 	return promise;
 };
