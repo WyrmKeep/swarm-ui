@@ -1,0 +1,8 @@
+{
+  "title": "Fix the word counter and add a histogram",
+  "kind": "tiny",
+  "language": "python",
+  "check": "python3 -m unittest discover -s hidden_tests",
+  "swarm_should_help": false,
+  "why": "Two small functions in one file: splitting them across seats costs more than writing them."
+}

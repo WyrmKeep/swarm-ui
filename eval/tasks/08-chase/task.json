@@ -1,0 +1,8 @@
+{
+  "title": "Find and fix the bugs behind a failing order report, one after another",
+  "kind": "serial",
+  "language": "python",
+  "check": "python3 -m unittest discover -s hidden_tests",
+  "swarm_should_help": false,
+  "why": "Each bug only shows once the one before it is fixed (the loader fails first, then rows go missing, then prices are wrong, then the formatting), so the steps cannot run side by side."
+}

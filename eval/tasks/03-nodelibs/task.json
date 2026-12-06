@@ -1,0 +1,8 @@
+{
+  "title": "Four small Node libraries: semver, glob, cron, durations",
+  "kind": "broad",
+  "language": "node",
+  "check": "node --test hidden_tests/*.test.js",
+  "swarm_should_help": true,
+  "why": "Four libraries with separate files and no shared code; each is long enough to be worth its own seat."
+}

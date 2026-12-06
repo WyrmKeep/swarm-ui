@@ -1,0 +1,21 @@
+; a small household journal
+2024-01-02 * Opening balances
+    assets:bank           1500.00 EUR
+    assets:cash             80.00 EUR
+    equity:opening
+
+2024-01-05 Groceries
+    expenses:food:groceries   42.50 EUR
+    assets:cash
+
+2024-01-09 ! Train ticket
+    expenses:travel           18.20 EUR
+    assets:bank              -18.20 EUR
+
+2024-02-01 Salary
+    assets:bank             2100.00 EUR
+    income:salary
+
+2024-02-03 Coffee beans
+    expenses:food:coffee      11.90 EUR
+    assets:cash              -11.90 EUR

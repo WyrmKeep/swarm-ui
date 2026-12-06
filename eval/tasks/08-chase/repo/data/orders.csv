@@ -1,0 +1,12 @@
+﻿order_id,placed,customer,sku,qty,unit_cents
+A100,2023-12-29,Acme,bolt,4,250
+A100,2023-12-29,Acme,nut,4,120
+A101,2023-12-31T23:59:59,Birch,washer,10,300
+A102,2024-01-03,Cobalt,bolt, 12 ,250
+A103,2024-01-04,Acme,gear,11,895
+A104,2024-01-15T08:30:00,Delta,bolt,50,199
+A105,2024-01-20,Echo,nut,x,100
+A106,2024-02-01,Echo,nut,3,100
+A107,2024-02-09,Acme,bolt,1,5
+A108,2024-02-11,Birch,washer,10,33
+A108,2024-02-11,Birch,nut,2,1

@@ -1,0 +1,9 @@
+{
+  "customer": "Jane Doe",
+  "items": [
+    { "sku": "MUG-01", "qty": 3, "price": 8.5 },
+    { "sku": "TEA-12", "qty": 2, "price": 4.2 }
+  ],
+  "taxRate": 8.25,
+  "coupon": "SAVE10"
+}

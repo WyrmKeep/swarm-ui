@@ -1,0 +1,8 @@
+{
+  "title": "Add list filters and rm to the todo CLI",
+  "kind": "tiny",
+  "language": "node",
+  "check": "node --test hidden_tests/*.test.js",
+  "swarm_should_help": false,
+  "why": "One small file changes in three connected ways; coordinating seats would take longer than the edit."
+}
