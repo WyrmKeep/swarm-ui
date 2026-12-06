@@ -93,8 +93,8 @@ What a checked result and the jail cost at run time:
 | | Typical |
 |---|---|
 | `swarm done` for a seat with a check, above the check itself | one process, about 0.8 ms |
-| The dispatcher's wait for a check still running when the next seat is claimed | the check's own time, 20 s at most |
-| A seat's shell call inside the jail (`SWARM_JAIL=1`), above plain `bash` | 7.4 ms (9.0 ms against 1.6 ms, 50 runs each) |
+| The dispatcher's wait for a check still running when the next seat is claimed | the check's own time, 10 s at most |
+| A seat's shell call inside the jail (`SWARM_JAIL=1`), above plain `bash` | 13 ms (15 ms against 2.2 ms, 60 runs each, at a load average near 20; `omp/JAIL.md` has a quieter measurement) |
 
 What the checks themselves take on this machine:
 
