@@ -85,8 +85,8 @@ fn cell(text: &str) -> String {
     }
 }
 
-fn indented(text: &str) -> String {
-    text.trim().lines().collect::<Vec<_>>().join("\n  ")
+fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn table(head: &[&str], rows: &[Vec<String>]) -> String {
@@ -190,14 +190,14 @@ fn tools_cell(by_seat: &BTreeMap<&str, Vec<Note<'_>>>, seat: SeatView<'_>) -> St
 
 fn opening(swarm: &Swarm, phase: Phase) -> String {
     let goal = swarm.goal().cloned().unwrap_or_default();
-    let mut out = format!("# {}\n\n", goal.title);
-    if !goal.line.is_empty() {
-        let _ = writeln!(out, "{}\n", goal.line);
+    let mut out = format!("# {}\n\n", flat(&goal.title));
+    if !goal.line.trim().is_empty() {
+        let _ = writeln!(out, "{}\n", flat(&goal.line));
     }
     let outcome = match swarm.outcome() {
         None => "still open".to_owned(),
         Some("") => "closed".to_owned(),
-        Some(text) => format!("closed: {}", indented(text)),
+        Some(text) => format!("closed: {}", flat(text)),
     };
     let _ = writeln!(out, "- **Outcome:** {outcome}");
     let _ = writeln!(
@@ -326,9 +326,14 @@ fn failures(swarm: &Swarm) -> String {
             continue;
         };
         let mut out = format!("## Failed seat: {}\n\n", seat.name());
-        let _ = write!(out, "Thread `{}`, profile `{}`", seat.thread(), run.profile);
+        let _ = write!(
+            out,
+            "Thread `{}`, profile {}",
+            seat.thread(),
+            flat(&run.profile)
+        );
         if !run.model.is_empty() {
-            let _ = write!(out, " ({})", run.model);
+            let _ = write!(out, " ({})", flat(&run.model));
         }
         let _ = writeln!(
             out,
@@ -360,7 +365,7 @@ fn decisions(swarm: &Swarm) -> String {
             decision.key,
             decision.by,
             text::clock(decision.at),
-            indented(&decision.text)
+            flat(&decision.text)
         );
     }
     out

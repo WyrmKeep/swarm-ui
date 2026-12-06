@@ -1,7 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use swarm_tape::{Line, Ms, Reel, Verdict};
 
@@ -172,11 +172,26 @@ fn relay(broker: &Path, tape: &Path, line: &Line) -> io::Result<u64> {
     let mut ask = serde_json::to_vec(&Ask { tape: &tape, line })?;
     ask.push(b'\n');
     let mut stream = UnixStream::connect(broker)?;
-    stream.set_read_timeout(Some(BROKER_PATIENCE))?;
     stream.write_all(&ask)?;
-    let mut reply = String::new();
-    stream.read_to_string(&mut reply)?;
-    let answer: Answer = serde_json::from_str(reply.trim())?;
+    let until = Instant::now() + BROKER_PATIENCE;
+    let mut reply = Vec::new();
+    let mut chunk = [0_u8; DRAIN];
+    while !reply.contains(&b'\n') {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
+        match stream.read(&mut chunk)? {
+            0 => break,
+            read => reply.extend_from_slice(&chunk[..read]),
+        }
+    }
+    let first = reply
+        .split(|byte| *byte == b'\n')
+        .next()
+        .unwrap_or_default();
+    let answer: Answer = serde_json::from_slice(first)?;
     if answer.ok {
         Ok(answer.end)
     } else {
@@ -200,8 +215,15 @@ pub fn append(tape: &Path, line: &Line) -> io::Result<u64> {
 }
 
 pub fn read_to(tape: &Path, end: u64) -> io::Result<Vec<u8>> {
+    let file = File::open(tape)?;
+    if end > file.metadata()?.len() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the tape is shorter than the position its writer reported",
+        ));
+    }
     let mut bytes = Vec::with_capacity(usize::try_from(end).unwrap_or(0));
-    File::open(tape)?.take(end).read_to_end(&mut bytes)?;
+    file.take(end).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 

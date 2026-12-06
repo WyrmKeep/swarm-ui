@@ -283,7 +283,7 @@ fn the_report_names_a_failed_seats_error_in_full() {
         section.contains("compile error: expected `;` | got `}`\nsecond line of the error\n"),
         "{section}"
     );
-    assert!(section.contains("profile `dev` (model-y)"), "{section}");
+    assert!(section.contains("profile dev (model-y)"), "{section}");
     assert!(!page.contains("## Failed seat: a"), "{page}");
     assert_eq!(page.matches("## Failed seat").count(), 1, "{page}");
 }
@@ -378,7 +378,7 @@ fn the_report_lists_decisions_and_the_lines_that_changed_state() {
     let tape = bench.tape("timeline", &finished());
     let page = bench.ok(&["report"], &tape);
     assert!(
-        page.contains("- **format** (a, 08:00): Use CSV first.\n  JSON later.\n"),
+        page.contains("- **format** (a, 08:00): Use CSV first. JSON later.\n"),
         "{page}"
     );
     let timeline = page.split("## Timeline\n\n").nth(1).expect("a timeline");

@@ -74,6 +74,7 @@ const MILLIS: u64 = 1000;
 const WAITS: [&str; 5] = ["cast", "settled", "closed", "budget", "ready"];
 const READY: &str = "ready";
 const CHECK_TOOL: &str = "check";
+const CHECKING: &str = "Running the check";
 const USAGE_SHAPE: &str =
     r#"{"input":1200,"output":300,"cache_read":0,"cache_write":0,"micros":4100}"#;
 const AGENT_MARKS: [&str; 7] = [
@@ -219,8 +220,10 @@ fn claim(args: &Args, by: Actor, e: Event) -> Result<Claimed, String> {
         e,
     };
     let (reel, verdict) = store::claim(&tape, &line).map_err(fault)?;
-    if let Verdict::Rejected(why) = verdict {
-        eprintln!("rejected: {why}");
+    match verdict {
+        Verdict::Applied => {}
+        Verdict::Rejected(why) => eprintln!("rejected: {why}"),
+        Verdict::Garbled => eprintln!("rejected: the line did not reach the tape whole"),
     }
     Ok(Claimed { reel, verdict })
 }
@@ -257,12 +260,17 @@ fn plan(args: &Args) -> Outcome {
         !args.has("new") || (args.flag("tape").is_none() && awaits_its_plan(&tape))
     });
     if !fills {
-        let tape = store::create(&plan.goal.title, args.flag("tape")).map_err(fault)?;
+        let title = plan.goal.title.clone();
         let line = Line {
             t: store::now(),
             by: Actor::Coordinator,
             e: Event::Plan(plan),
         };
+        if let Err(why) = Swarm::Empty.apply(&line) {
+            eprintln!("rejected: {why}");
+            return Ok(ExitCode::from(REJECTED));
+        }
+        let tape = store::create(&title, args.flag("tape")).map_err(fault)?;
         store::append(&tape, &line).map_err(fault)?;
         println!("{}", tape.display());
         return Ok(ExitCode::SUCCESS);
@@ -540,22 +548,34 @@ fn spawn(args: &Args) -> Outcome {
     Ok(claimed.code())
 }
 
-fn record(tape: &Path, seat: &str, ran: &check::Ran) {
+fn noted(tape: &Path, seat: &str, text: String, tool: Option<&str>) {
+    let line = Line {
+        t: store::now(),
+        by: Actor::from(seat),
+        e: Event::Note {
+            text,
+            tool: tool.map(str::to_owned),
+            usage: None,
+        },
+    };
+    let _ = store::append(tape, &line);
+}
+
+fn checked(tape: &Path, seat: &str, command: &str, limit: Duration) -> Result<check::Ran, String> {
+    noted(tape, seat, CHECKING.to_owned(), Some(CHECK_TOOL));
+    let ran = check::run(command, seat, limit).map_err(fault)?;
     let outcome = if ran.passed() {
         "passed".to_owned()
     } else {
         format!("failed (exit {})", ran.exit)
     };
-    let line = Line {
-        t: store::now(),
-        by: Actor::from(seat),
-        e: Event::Note {
-            text: format!("check {outcome} in {}", text::seconds(ran.ms)),
-            tool: Some(CHECK_TOOL.to_owned()),
-            usage: None,
-        },
-    };
-    let _ = store::append(tape, &line);
+    noted(
+        tape,
+        seat,
+        format!("check {outcome} in {}", text::seconds(ran.ms)),
+        None,
+    );
+    Ok(ran)
 }
 
 fn check(args: &Args) -> Outcome {
@@ -571,10 +591,11 @@ fn check(args: &Args) -> Outcome {
         println!("{seat} has no check");
         return Ok(ExitCode::SUCCESS);
     }
-    let ran = check::run(view.check(), seat, limit).map_err(fault)?;
-    if view.stage().live() {
-        record(&tape, seat, &ran);
-    }
+    let ran = if view.stage().live() {
+        checked(&tape, seat, view.check(), limit)?
+    } else {
+        check::run(view.check(), seat, limit).map_err(fault)?
+    };
     if ran.passed() {
         println!("check passed in {}", text::seconds(ran.ms));
         return Ok(ExitCode::SUCCESS);
@@ -602,8 +623,7 @@ fn done(args: &Args) -> Outcome {
         .unwrap_or_default();
     let mut proof = None;
     if !command.is_empty() {
-        let ran = check::run(command, seat, limit).map_err(fault)?;
-        record(&tape, seat, &ran);
+        let ran = checked(&tape, seat, command, limit)?;
         if !ran.passed() {
             eprintln!("check failed (exit {})", ran.exit);
             if !ran.tail.is_empty() {

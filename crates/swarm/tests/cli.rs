@@ -939,3 +939,52 @@ fn wait_for_ready_returns_when_a_seat_can_start_and_gives_up_when_it_never_will(
     assert_eq!(code, REJECTED);
     assert!(message.contains("no seat `ghost`"), "{message}");
 }
+
+#[test]
+fn a_plan_the_fold_rejects_opens_no_tape() {
+    let bench = Bench::new("misfit");
+    let looped = r#"{"goal":{"title":"Wait in a circle"},
+ "threads":[{"id":"t","title":"One thread"}],
+ "seats":[{"name":"a","thread":"t","task":"one","after":["b"]},
+          {"name":"b","thread":"t","task":"two","after":["a"]}]}"#;
+    let out = bench.run(&["plan", "--new"], looped);
+    assert_eq!(out.status.code(), Some(REJECTED));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("wait for each other in a circle"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!bench.home.join("tapes").exists());
+    assert_eq!(bench.code(&["path"]), 1);
+}
+
+#[test]
+fn a_broker_that_misreports_the_position_is_an_error_not_a_crash() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    let bench = Bench::new("liar");
+    bench.cast(PLAN, &["s1", "s2"]);
+    bench.ok(&["spawn", "s1", "old"], "");
+    let socket = bench.cwd.join("s1.sock");
+    let listener = UnixListener::bind(&socket).expect("socket");
+    let broker = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("stream");
+        let mut ask = String::new();
+        BufReader::new(&stream).read_line(&mut ask).expect("ask");
+        let reply = format!("{{\"ok\":true,\"end\":{}}}\n", u64::MAX);
+        stream.write_all(reply.as_bytes()).expect("reply");
+    });
+    let out = bench
+        .command(&["post", "s1", "coordinator", "Halfway."])
+        .env("SWARM_BROKER", &socket)
+        .output()
+        .expect("swarm");
+    broker.join().expect("broker");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("shorter than the position"),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(bench.status()["posts"], 0);
+}

@@ -103,22 +103,29 @@ extern "C" fn remember(signal: libc::c_int) {
     SIGNALLED.store(signal, Ordering::Relaxed);
 }
 
-struct Forwarding;
+struct Forwarding {
+    was: [libc::sighandler_t; FORWARDED.len()],
+}
 
 impl Forwarding {
     fn start() -> Self {
         SIGNALLED.store(0, Ordering::Relaxed);
-        for signal in FORWARDED {
-            unsafe { libc::signal(signal, remember as *const () as libc::sighandler_t) };
-        }
-        Self
+        let handler = remember as *const () as libc::sighandler_t;
+        let was = FORWARDED.map(|signal| {
+            let was = unsafe { libc::signal(signal, handler) };
+            if was == libc::SIG_IGN {
+                unsafe { libc::signal(signal, libc::SIG_IGN) };
+            }
+            was
+        });
+        Self { was }
     }
 }
 
 impl Drop for Forwarding {
     fn drop(&mut self) {
-        for signal in FORWARDED {
-            unsafe { libc::signal(signal, libc::SIG_DFL) };
+        for (signal, was) in FORWARDED.into_iter().zip(self.was) {
+            unsafe { libc::signal(signal, was) };
         }
     }
 }

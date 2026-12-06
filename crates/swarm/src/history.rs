@@ -1,19 +1,28 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
 
-use swarm_tape::{Profile, Typical};
+use swarm_tape::{Line, Profile, Swarm, Typical};
 
 use crate::store;
 
 pub const PAST_TAPES: usize = 200;
 
+fn folded(tape: &Path) -> Option<Swarm> {
+    let mut swarm = Swarm::Empty;
+    for row in BufReader::new(File::open(tape).ok()?).split(b'\n') {
+        if let Some(line) = row.ok().as_deref().and_then(Line::parse) {
+            let _ = swarm.apply(&line);
+        }
+    }
+    Some(swarm)
+}
+
 fn costs(tapes: &[PathBuf]) -> BTreeMap<String, Vec<u64>> {
     let mut costs: BTreeMap<String, Vec<u64>> = BTreeMap::new();
-    for tape in tapes {
-        let Ok(reel) = store::load(tape) else {
-            continue;
-        };
-        for seat in reel.live().seats() {
+    for swarm in tapes.iter().filter_map(|tape| folded(tape)) {
+        for seat in swarm.seats() {
             if seat.ended().is_some()
                 && let Some(run) = seat.run()
                 && seat.usage().micros > 0
